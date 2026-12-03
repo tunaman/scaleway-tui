@@ -251,6 +251,7 @@ func (m rootModel) renderStatusBar() string {
 			hotkey("/", "Filter"),
 			hotkey("C", "New bucket"),
 			hotkey("S", "Exact size"),
+			hotkey("O", "Sort by growth"),
 			hotkey("Esc", "Back"),
 			hotkey("Q", "Quit"),
 		)
@@ -359,6 +360,17 @@ func (m rootModel) renderBuckets(totalW, height int, borderColor color.Color) st
 	scrollW := 1
 	nameW := listW - 2 - 2 - scrollW // innerW(listW-2) - prefix(2) - scrollbar(1)
 
+	// 30-day growth column (Cockpit), carved out of the name column's right
+	// edge; only shown when Cockpit sizes loaded.
+	growthW := 0
+	if m.cockpitState == cockpitDone && m.cockpitErr == nil && nameW-12 >= 16 {
+		growthW = 12 // dropped on terminals too narrow to keep a usable name column
+	}
+	nameColW := nameW - growthW
+	growthCell := func(b bucket) string {
+		return fmt.Sprintf("%*s", growthW, formatGrowth(b))
+	}
+
 	visible := m.filteredBuckets()
 	listH := max(1, height-listRowOverhead)
 
@@ -423,11 +435,27 @@ func (m rootModel) renderBuckets(totalW, height int, borderColor color.Color) st
 		}
 		var rowStr string
 		if i == m.bucketCursor {
+			// Plain text only: the background must span the whole row.
+			plain := padRight(name, nameColW)
+			if growthW > 0 {
+				plain += growthCell(b)
+			}
 			rowStr = lipgloss.NewStyle().
 				Background(colBg3).Foreground(colFg).Bold(true).
-				Width(listW - 2).Render("▌ " + padRight(name, nameW) + sb)
+				Width(listW - 2).Render("▌ " + plain + sb)
 		} else {
-			rowStr = lipgloss.NewStyle().Foreground(colFg).Width(listW - 2).Render("  " + padRight(name, nameW) + sb)
+			cells := padRight(name, nameColW)
+			if growthW > 0 {
+				gc := colComment
+				switch {
+				case b.hasGrowth && b.growth30d > 0:
+					gc = colYellow
+				case b.hasGrowth && b.growth30d < 0:
+					gc = colGreen
+				}
+				cells += lipgloss.NewStyle().Foreground(gc).Render(growthCell(b))
+			}
+			rowStr = lipgloss.NewStyle().Foreground(colFg).Width(listW - 2).Render("  " + cells + sb)
 		}
 		rows = append(rows, rowStr)
 	}
@@ -448,9 +476,16 @@ func (m rootModel) renderBuckets(totalW, height int, borderColor color.Color) st
 			hint = fmt.Sprintf(" ◀+%d", m.bucketScrollX)
 		}
 		hintW := lipgloss.Width(hint)
-		header = "  " + lipgloss.NewStyle().Foreground(colComment).Bold(true).Render(padRight("NAME", nameW-hintW))
+		header = "  " + lipgloss.NewStyle().Foreground(colComment).Bold(true).Render(padRight("NAME", nameColW-hintW))
 		if hint != "" {
 			header += lipgloss.NewStyle().Foreground(colComment).Faint(true).Render(hint)
+		}
+		if growthW > 0 {
+			label := "GROWTH 30D"
+			if m.bucketSortGrowth {
+				label = "GROWTH 30D▼"
+			}
+			header += lipgloss.NewStyle().Foreground(colComment).Bold(true).Render(fmt.Sprintf("%*s", growthW, label))
 		}
 	}
 

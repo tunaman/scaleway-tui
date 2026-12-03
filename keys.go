@@ -486,6 +486,9 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m.instanceRebootKey()
 		}
 	case "o", "O":
+		if m.state == stateDashboard && m.activeService == serviceObjectStorage && m.focus == focusContent && !m.loading {
+			return m.bucketSortGrowthKey()
+		}
 		return m.instancePowerOnKey()
 	case "s", "S":
 		if m.state == stateDashboard && m.activeService == serviceInstance && !m.loading && m.instConfirmAction == instActionNone {

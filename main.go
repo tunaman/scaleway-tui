@@ -139,6 +139,7 @@ type rootModel struct {
 	cockpitState       int    // cockpitIdle / cockpitPending / cockpitDone
 	cockpitErr         error  // why Cockpit sizes are unavailable (nil = fine)
 	bucketExactLoading string // bucket whose exact size is being counted on request
+	bucketSortGrowth   bool   // O: order the bucket list by 30-day growth
 
 	// K8s browser state (stateK8sBrowser)
 	k8sBrowserCluster     cluster

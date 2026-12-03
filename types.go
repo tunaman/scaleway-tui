@@ -31,6 +31,10 @@ type bucket struct {
 	// sizeApprox is true when sizeBytes/objCount come from Cockpit metrics
 	// (refreshed ~hourly) rather than from an exact recursive listing.
 	sizeApprox bool
+	// growth30d is the Cockpit-reported size change over the last 30 days;
+	// hasGrowth is false when unknown (no Cockpit, or bucket < 30 days old).
+	growth30d int64
+	hasGrowth bool
 }
 
 type cluster struct {
