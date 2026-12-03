@@ -123,11 +123,19 @@ func (m rootModel) bucketExactSizeKey() (rootModel, tea.Cmd) {
 	return m, m.calculateSize()
 }
 
-// bucketSortGrowthKey (O on the Object Storage dashboard) toggles ordering
-// the bucket list by 30-day growth, largest first. The cursor returns to the
-// top since the row under it changes.
-func (m rootModel) bucketSortGrowthKey() (rootModel, tea.Cmd) {
-	m.bucketSortGrowth = !m.bucketSortGrowth
+// Bucket list sort orders, cycled by O (bucketSortKey).
+const (
+	bucketSortNone = iota
+	bucketSortSize
+	bucketSortGrowth
+	bucketSortCount
+)
+
+// bucketSortKey (O on the Object Storage dashboard) cycles the bucket list
+// order: original → size → 30-day growth → original, largest first. The
+// cursor returns to the top since the row under it changes.
+func (m rootModel) bucketSortKey() (rootModel, tea.Cmd) {
+	m.bucketSort = (m.bucketSort + 1) % bucketSortCount
 	m.bucketCursor = 0
 	m.bucketScrollY = 0
 	m.prevBucketSel = -1

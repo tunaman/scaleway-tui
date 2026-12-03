@@ -55,11 +55,10 @@ func (m rootModel) filteredRegistryTags(img registryImage) []registryTag {
 	return out
 }
 
-// filteredBuckets returns the subset of m.buckets whose names contain the
-// current filter string (case-insensitive). When the filter is empty the full
-// slice is returned without allocating a new one.
-// filteredBuckets returns the buckets matching the filter, ordered by 30-day
-// growth (largest first, unknown last) when m.bucketSortGrowth is on.
+// filteredBuckets returns the buckets whose names contain the filter string
+// (case-insensitive), ordered per m.bucketSort: by size or by 30-day growth,
+// largest first and unknown last. Unsorted and unfiltered, m.buckets itself
+// is returned without allocating; a sorted result is always a copy.
 func (m rootModel) filteredBuckets() []bucket {
 	out := m.buckets
 	if m.bucketFilter != "" {
@@ -71,23 +70,32 @@ func (m rootModel) filteredBuckets() []bucket {
 			}
 		}
 	}
-	if m.bucketSortGrowth {
-		out = slices.Clone(out) // never reorder m.buckets itself
-		slices.SortStableFunc(out, func(a, b bucket) int {
-			switch {
-			case a.hasGrowth != b.hasGrowth:
-				if a.hasGrowth {
-					return -1
-				}
-				return 1
-			case a.growth30d > b.growth30d:
-				return -1
-			case a.growth30d < b.growth30d:
-				return 1
-			}
-			return 0
-		})
+	var key func(bucket) (int64, bool)
+	switch m.bucketSort {
+	case bucketSortSize:
+		key = func(b bucket) (int64, bool) { return b.sizeBytes, b.sizeReady }
+	case bucketSortGrowth:
+		key = func(b bucket) (int64, bool) { return b.growth30d, b.hasGrowth }
+	default:
+		return out
 	}
+	out = slices.Clone(out) // never reorder m.buckets itself
+	slices.SortStableFunc(out, func(a, b bucket) int {
+		av, aok := key(a)
+		bv, bok := key(b)
+		switch {
+		case aok != bok:
+			if aok {
+				return -1
+			}
+			return 1
+		case av > bv:
+			return -1
+		case av < bv:
+			return 1
+		}
+		return 0
+	})
 	return out
 }
 

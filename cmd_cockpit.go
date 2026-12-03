@@ -302,29 +302,41 @@ func queryCockpitVector(baseURL, token, metric, region string) (map[string]float
 	return out, nil
 }
 
-// formatGrowth formats a 30-day size change for the bucket list's growth
-// column: "+1.2 GB", "−340 MB", "0 B", or "—" when unknown.
-func formatGrowth(b bucket) string {
-	if !b.hasGrowth {
-		return "—"
-	}
-	d := b.growth30d
-	sign := "+"
-	if d < 0 {
-		sign, d = "−", -d
-	} else if d == 0 {
-		return "0 B"
-	}
-	// One decimal keeps the column narrow.
+// formatBytesShort formats a size with one decimal and up to TB, keeping the
+// bucket list columns narrow: "1.2 TB", "340.0 MB", "12 B".
+func formatBytesShort(d int64) string {
 	switch {
 	case d >= 1<<40:
-		return fmt.Sprintf("%s%.1f TB", sign, float64(d)/(1<<40))
+		return fmt.Sprintf("%.1f TB", float64(d)/(1<<40))
 	case d >= 1<<30:
-		return fmt.Sprintf("%s%.1f GB", sign, float64(d)/(1<<30))
+		return fmt.Sprintf("%.1f GB", float64(d)/(1<<30))
 	case d >= 1<<20:
-		return fmt.Sprintf("%s%.1f MB", sign, float64(d)/(1<<20))
+		return fmt.Sprintf("%.1f MB", float64(d)/(1<<20))
 	case d >= 1<<10:
-		return fmt.Sprintf("%s%.1f KB", sign, float64(d)/(1<<10))
+		return fmt.Sprintf("%.1f KB", float64(d)/(1<<10))
 	}
-	return fmt.Sprintf("%s%d B", sign, d)
+	return fmt.Sprintf("%d B", d)
+}
+
+// formatSize formats a bucket's size for the list's SIZE column, or "—"
+// while unknown.
+func formatSize(b bucket) string {
+	if !b.sizeReady {
+		return "—"
+	}
+	return formatBytesShort(b.sizeBytes)
+}
+
+// formatGrowth formats a 30-day size change for the bucket list's growth
+// column: "+1.2 GB", "−340.0 MB", "0 B", or "—" when unknown.
+func formatGrowth(b bucket) string {
+	switch {
+	case !b.hasGrowth:
+		return "—"
+	case b.growth30d > 0:
+		return "+" + formatBytesShort(b.growth30d)
+	case b.growth30d < 0:
+		return "−" + formatBytesShort(-b.growth30d)
+	}
+	return "0 B"
 }
