@@ -30,7 +30,7 @@ The codebase is a single Go package (`package main`) split across these files:
 | `types.go` | All data structs and tea message types |
 | `config.go` | `tuiConfig` (incl. `cockpit_tokens`), `loadTUIConfig`, `saveTUIConfig`, `updateTUIConfig` (load-modify-save — use it so other fields aren't wiped), `buildClients` |
 | `keys.go` | Central key dispatcher: `handleKey` (input overlay + per-service filter/overlay intercepts + key routing), `handleEsc`/`handleUp`/`handleDown`/`handleEnter` state dispatchers, `copyToClipboard` (OSC 52 copy via `tea.SetClipboard` + top-bar note) |
-| `keys_*.go` | Per-service key handlers (`keys_picker.go` incl. `activateProfile`, `keys_dashboard.go` incl. nav + dashboard-content dispatch, `keys_s3.go`, `keys_k8s.go`, `keys_instance.go`, `keys_volumes.go`, `keys_billing.go`, `keys_registry.go`, `keys_secrets.go`, `keys_iam.go`) |
+| `keys_*.go` | Per-service key handlers (`keys_picker.go` incl. `activateProfile`, `keys_dashboard.go` incl. nav + dashboard-content dispatch, `keys_s3.go`, `keys_k8s.go`, `keys_instance.go`, `keys_volumes.go`, `keys_billing.go`, `keys_registry.go`, `keys_secrets.go`, `keys_iam.go`, `keys_help.go` incl. the help-overlay toggle) |
 | `filter.go` | `filteredBuckets/RegistryImages/RegistryTags/RegistryNamespaces/Secrets/SecretVersions`, `maybeCalculateSize` |
 | `util.go` | `panelBox`, `padRight`, `renderVScrollBar`, `formatBytes`, `formatEuroShort`, `parentPrefix`, `expandHome`, `safeRelPath`, `prevMonth`, `nextMonth`, `moneyToFloat`, `min`, `max` |
 | `cmd_cockpit.go` | Approximate bucket sizes from Cockpit: `fetchCockpitBucketSizes` (Scaleway metrics data source via `ListDataSources`, auto-created `read_only_metrics` token stored in config.json per project/region, recreated once on 401/403), `queryBucketUsage`/`queryCockpitVector` (Prometheus HTTP API, `X-Token` header), `applyCockpitSizes` (`cockpitSizesMsg` handler; keeps `m.cockpitURL`/`m.cockpitToken` for later queries), `cockpitGrowthQuery` (30-day size change per bucket, `offset 30d`; best-effort), 30-day trend: `fetchBucketTrend` (`query_range`, `trendPoints` samples), `maybeFetchTrend`, `applyBucketTrend` (cached in `m.bucketTrends`, failures too; cleared on F5/region switch), `trendDelta`, `sparkline`, `formatBytesDelta`, `formatBytesShort` (1-decimal, up to TB) + `formatSize`/`formatGrowth` (list column cells) |
@@ -47,6 +47,7 @@ The codebase is a single Go package (`package main`) split across these files:
 | `view_dashboard.go` | `drawDashboard`, `renderTopBar/StatusBar/Nav/Content`, `renderServers/ServerDetail` (Instances, incl. power-action confirm dialog), `renderBuckets/Clusters/Registry/Secrets/BillingPreview` |
 | `view_volumes.go` | `renderVolumes` (volumes/snapshots tabs + detail), `renderVolumeTabStrip`, `volumeDisplayName`, `renderVolumeDetail`/`renderSnapshotDetail`, `volumeStateColor`, `renderVolumeConfirm` (delete/attach/detach), `renderVolumeAttachOverlay` + `attachServersInZone` (server picker for the volume's zone) |
 | `view_input.go` | `renderInputOverlay` — shared input dialog for all input modes |
+| `view_help.go` | `renderHelp` — help overlay (`?` / F1); per-screen key rows by current screen context |
 | `view_s3.go` | `drawObjectBrowser`, browser render helpers, `renderConfirmDialog/UploadProgress/DownloadProgress` |
 | `view_registry.go` | `drawRegistryBrowser`, `renderRegistryVersionPane`, `registryPullCommand` (shared by pull overlay + copy action), tag action/delete overlays |
 | `view_secrets.go` | `drawSecretsBrowser`, `renderSecretVersionDetailPane`, `renderSecretContentOverlay` |
@@ -120,6 +121,7 @@ Overlays are rendered conditionally in `View()` on top of the base content using
 - `m.volConfirmAction != volActionNone` — volume/snapshot delete/attach/detach confirmation (`view_volumes.go`); `D`/`X`/`A` keys
 - `m.volAttachOverlay` — attach server picker, servers in the volume's zone (`view_volumes.go`); `A` key
 - `m.regionPickerOverlay` — region picker (`view_region.go`); `g` key (dashboard). Switching rebuilds the S3 client and resets/refetches all region-scoped state; Billing/IAM (org-scoped) are left untouched. The choice persists in `~/.config/scw-tui/config.json` (`active_region`).
+- `m.helpOverlay` — help overlay (`view_help.go`); `?` / `F1` opens (toggles), `Esc` / `?` / `F1` closes, `ctrl+c` quits. Rendered in `View()` on top of whatever base view is active; rows mirror the per-screen tables in README.md.
 
 ### Client Initialization
 `buildClients()` constructs both `scwClient` and `minioClient` from a named Scaleway profile loaded via `scw.LoadConfig()`. The effective region is `resolveRegion()` (saved `active_region` → profile `default_region` → `nl-ams`); the S3 client is built for that region via `buildS3Client()` (region-scoped endpoint), while the Scaleway client is region-agnostic (region passed per call via `m.region()`). Clients are stored in `rootModel` and captured by closure in async commands.
