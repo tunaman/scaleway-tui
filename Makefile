@@ -15,8 +15,15 @@ test:
 	go vet ./...
 	go test .
 
-# Linters + security scans (matches CI: golangci-lint, gosec, govulncheck).
+# Linters + security scans (matches CI: gofmt, golangci-lint, gosec, govulncheck).
 lint:
+	@files=$$(gofmt -l .); \
+	if [ -n "$$files" ]; then \
+		echo "Files not gofmt-clean:"; \
+		echo "$$files"; \
+		echo "Fix with: gofmt -w ."; \
+		exit 1; \
+	fi
 	golangci-lint run
 	@test -x "$(GOSEC)" || { echo "gosec not found, run: make install-tools"; exit 1; }
 	"$(GOSEC)" ./...

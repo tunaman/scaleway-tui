@@ -62,7 +62,6 @@ func (m rootModel) drawObjectBrowser() string {
 	return base
 }
 
-
 func (m rootModel) renderBrowserStatusBar() string {
 	hotkey := func(key, desc string) string {
 		k := lipgloss.NewStyle().Background(colBg3).Foreground(colYellow).Bold(true).Render(" " + key + " ")
@@ -492,4 +491,3 @@ func (m rootModel) renderDownloadProgress(base string) string {
 		lipgloss.WithWhitespaceStyle(lipgloss.NewStyle().Foreground(colBg)),
 	)
 }
-

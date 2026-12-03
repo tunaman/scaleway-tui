@@ -77,7 +77,7 @@ type instanceServer struct {
 	commercialType string // e.g. "GP1-M"
 	zone           string // e.g. "fr-par-1"
 	publicIP       string
-	privateIP      string // set for pre-routed-IP servers; empty for routed-IP servers
+	privateIP      string   // set for pre-routed-IP servers; empty for routed-IP servers
 	ipamIPIDs      []string // IPAM IDs of the server's private NIC IPs (routed-IP servers)
 	protected      bool
 	tags           []string
