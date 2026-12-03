@@ -123,6 +123,17 @@ func (m rootModel) bucketExactSizeKey() (rootModel, tea.Cmd) {
 	return m, m.calculateSize()
 }
 
+// bucketSortGrowthKey (O on the Object Storage dashboard) toggles ordering
+// the bucket list by 30-day growth, largest first. The cursor returns to the
+// top since the row under it changes.
+func (m rootModel) bucketSortGrowthKey() (rootModel, tea.Cmd) {
+	m.bucketSortGrowth = !m.bucketSortGrowth
+	m.bucketCursor = 0
+	m.bucketScrollY = 0
+	m.prevBucketSel = -1
+	return m, m.maybeCalculateSize()
+}
+
 // s3CreateBucketInput / s3CreateFolderInput open the matching create dialog.
 func (m rootModel) s3CreateBucketInput() (rootModel, tea.Cmd) {
 	m.input.active = true
