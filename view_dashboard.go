@@ -523,7 +523,50 @@ func (m rootModel) renderBucketDetail() string {
 		}
 	}
 
+	lines = append(lines, m.renderBucketTrend(b.name)...)
+
 	return lipgloss.JoinVertical(lipgloss.Left, lines...)
+}
+
+// renderBucketTrend renders the 30-day size sparkline and 7d/30d change for
+// the bucket info pane. Nothing is shown when Cockpit isn't in use.
+func (m rootModel) renderBucketTrend(name string) []string {
+	if m.cockpitURL == "" {
+		return nil
+	}
+	faint := lipgloss.NewStyle().Foreground(colComment).Faint(true)
+	lines := []string{"", lipgloss.NewStyle().Foreground(colComment).Bold(true).Render(" Trend (30d):")}
+	t, ok := m.bucketTrends[name]
+	switch {
+	case !ok:
+		return append(lines, faint.Render("  Loading…"))
+	case t.err != nil:
+		return append(lines, faint.Render("  Unavailable"))
+	case len(t.points) < 2:
+		return append(lines, faint.Render("  No history yet"))
+	}
+	lines = append(lines, "  "+lipgloss.NewStyle().Foreground(colBlue).Render(sparkline(t.points)))
+	for _, days := range []int{7, trendDays} {
+		d, covered, ok := trendDelta(t.points, days)
+		if !ok {
+			continue
+		}
+		valColor := colFg
+		switch {
+		case d > 0:
+			valColor = colYellow
+		case d < 0:
+			valColor = colGreen
+		}
+		label := fmt.Sprintf("%dd:", days)
+		if covered < days-1 {
+			label = fmt.Sprintf("%dd*:", covered) // bucket younger than the window
+		}
+		lines = append(lines,
+			lipgloss.NewStyle().Foreground(colComment).Render(" "+padRight(label, 9))+
+				lipgloss.NewStyle().Foreground(valColor).Render(" "+formatBytesDelta(d)+" "))
+	}
+	return lines
 }
 
 // ─────────────────────────────────────────────

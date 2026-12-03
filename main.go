@@ -139,6 +139,10 @@ type rootModel struct {
 	cockpitState       int    // cockpitIdle / cockpitPending / cockpitDone
 	cockpitErr         error  // why Cockpit sizes are unavailable (nil = fine)
 	bucketExactLoading string // bucket whose exact size is being counted on request
+	cockpitURL         string // metrics data source URL (set once sizes loaded)
+	cockpitToken       string // query token for cockpitURL
+	bucketTrends       map[string]bucketTrend
+	bucketTrendLoading string // bucket whose 30-day trend is being fetched
 
 	// K8s browser state (stateK8sBrowser)
 	k8sBrowserCluster     cluster
@@ -759,6 +763,8 @@ func (m rootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.cockpitState = cockpitPending
 		m.cockpitErr = nil
 		m.bucketExactLoading = ""
+		m.bucketTrends = nil
+		m.bucketTrendLoading = ""
 		cmds := []tea.Cmd{m.fetchCockpitBucketSizes(), m.selectedServerPrivateIPCmd()}
 		if hasTransientVolume(m.volumes, m.snapshots) {
 			cmds = append(cmds, pollVolumesAfterDelay())
@@ -782,6 +788,9 @@ func (m rootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case cockpitSizesMsg:
 		return m.applyCockpitSizes(msg)
+
+	case bucketTrendMsg:
+		return m.applyBucketTrend(msg)
 
 	case billingOverviewMsg:
 		m.loading = false
