@@ -214,7 +214,7 @@ func (m rootModel) renderHelp() string {
 	for _, r := range rows {
 		keyCell := lipgloss.NewStyle().
 			Foreground(colBlue).Bold(true).
-			Width(keyColW+keyPad).
+			Width(keyColW + keyPad).
 			Render(r.key)
 		descCell := lipgloss.NewStyle().
 			Foreground(colFg).
