@@ -101,11 +101,11 @@ func snapshotFromSDK(s *instance.Snapshot) snapshotItem {
 // blockSnapshotFromSDK converts a Block-API Snapshot into the TUI row type.
 func blockSnapshotFromSDK(s *block.Snapshot) snapshotItem {
 	it := snapshotItem{
-		id:      s.ID,
-		name:    s.Name,
-		size:    uint64(s.Size),
-		state:   string(s.Status),
-		zone:    string(s.Zone),
+		id:    s.ID,
+		name:  s.Name,
+		size:  uint64(s.Size),
+		state: string(s.Status),
+		zone:  string(s.Zone),
 	}
 	if s.ParentVolume != nil {
 		it.baseVolume = s.ParentVolume.Name

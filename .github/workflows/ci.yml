@@ -16,6 +16,15 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - name: gofmt
+        run: |
+          files=$(gofmt -l .)
+          if [ -n "$files" ]; then
+            echo "::error::Files not gofmt-clean:"
+            printf '%s\n' "$files"
+            exit 1
+          fi
+
       - name: go vet
         run: go vet ./...
 

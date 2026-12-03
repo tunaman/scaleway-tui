@@ -106,7 +106,7 @@ func (m rootModel) drawRegistryBrowser() string {
 			lipgloss.NewStyle().Foreground(colComment).Faint(true).Render("  Esc to clear")
 	default:
 		listHeader = "  " + lipgloss.NewStyle().Foreground(colComment).Bold(true).Render(
-			padRight("IMAGE", nameW) + padRight("MODIFIED", modW) + padRight("SIZE", sizeW),
+			padRight("IMAGE", nameW)+padRight("MODIFIED", modW)+padRight("SIZE", sizeW),
 		)
 	}
 

@@ -734,9 +734,9 @@ func (m rootModel) renderServers(totalW, height int, borderColor color.Color) st
 				padRight(stateStr, stateW)
 			rows = append(rows, lipgloss.NewStyle().
 				Background(colBg3).Foreground(colFg).Bold(true).
-				Width(listW - 2).Render("▌ "+plainCols+sb))
+				Width(listW-2).Render("▌ "+plainCols+sb))
 		} else {
-			rows = append(rows, lipgloss.NewStyle().Foreground(colFg).Width(listW - 2).Render("  "+cols+stateColored+sb))
+			rows = append(rows, lipgloss.NewStyle().Foreground(colFg).Width(listW-2).Render("  "+cols+stateColored+sb))
 		}
 	}
 
@@ -1211,4 +1211,3 @@ func (m rootModel) renderSecretDeleteConfirm(base string) string {
 		lipgloss.WithWhitespaceStyle(lipgloss.NewStyle().Foreground(colBg)),
 	)
 }
-

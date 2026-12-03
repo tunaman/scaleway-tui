@@ -161,11 +161,11 @@ type rootModel struct {
 	k8sConfirmReboot      bool
 	k8sRebootNodeID       string
 	k8sRebootNodeName     string
-	k8sConfirmReplace      bool
-	k8sReplaceNodeID       string
-	k8sReplaceNodeName     string
-	project         string
-	projectID       string
+	k8sConfirmReplace     bool
+	k8sReplaceNodeID      string
+	k8sReplaceNodeName    string
+	project               string
+	projectID             string
 
 	// Data
 	buckets            []bucket
@@ -175,11 +175,11 @@ type rootModel struct {
 	servers            []instanceServer
 
 	// Instances (dashboard) state
-	instCursor         int
-	instScrollY        int
-	instFilter         string
-	instFiltering      bool
-	instConfirmAction  int // instActionNone / PowerOn / PowerOff / Reboot
+	instCursor            int
+	instScrollY           int
+	instFilter            string
+	instFiltering         bool
+	instConfirmAction     int // instActionNone / PowerOn / PowerOff / Reboot
 	instConfirmServerID   string
 	instConfirmServerName string
 	instConfirmServerZone string
@@ -258,24 +258,24 @@ type rootModel struct {
 	downloadMsg     string        // "Downloaded N file(s) → dir" shown in the status bar
 
 	// Secrets (dashboard)
-	secrets        []secretItem
-	secretCursor   int
-	secretScrollY  int
-	secretFilter   string
+	secrets         []secretItem
+	secretCursor    int
+	secretScrollY   int
+	secretFilter    string
 	secretFiltering bool
 
 	// Secrets browser state (stateSecretsBrowser)
-	secBrowserSecret    secretItem
-	secBrowserVersions  []secretVersion
-	secBrowserCursor    int
-	secBrowserScrollY   int
-	secBrowserFilter    string
-	secBrowserFiltering bool
-	secShowContent      bool
-	secContent          string
-	secContentRevision  uint32
-	secConfirmDelete    bool
-	secConfirmDeleteID  string
+	secBrowserSecret     secretItem
+	secBrowserVersions   []secretVersion
+	secBrowserCursor     int
+	secBrowserScrollY    int
+	secBrowserFilter     string
+	secBrowserFiltering  bool
+	secShowContent       bool
+	secContent           string
+	secContentRevision   uint32
+	secConfirmDelete     bool
+	secConfirmDeleteID   string
 	secConfirmDeleteName string
 
 	// IAM browser state (stateIAMBrowser) — read-only, org-scoped
@@ -294,24 +294,24 @@ type rootModel struct {
 	iamNames        map[string]string // IAM resource ID → display name (users/apps/groups)
 
 	// Volumes & snapshots (dashboard) state
-	volumes            []volumeItem
-	snapshots          []snapshotItem
-	volFetchErr        error // last volume/snapshot fetch failure, shown in the pane
-	volFocus           int // 0 = volumes pane, 1 = snapshots pane
-	volCursor          int
-	volScrollY         int
-	volSnapCursor      int
-	volSnapScrollY     int
-	volFilter          string
-	volFiltering       bool
-	volConfirmAction   int // volActionNone / DeleteVolume / DeleteSnapshot / Attach / Detach
-	volConfirmID       string
-	volConfirmName     string
+	volumes              []volumeItem
+	snapshots            []snapshotItem
+	volFetchErr          error // last volume/snapshot fetch failure, shown in the pane
+	volFocus             int   // 0 = volumes pane, 1 = snapshots pane
+	volCursor            int
+	volScrollY           int
+	volSnapCursor        int
+	volSnapScrollY       int
+	volFilter            string
+	volFiltering         bool
+	volConfirmAction     int // volActionNone / DeleteVolume / DeleteSnapshot / Attach / Detach
+	volConfirmID         string
+	volConfirmName       string
 	volConfirmServerID   string
 	volConfirmServerName string
-	volAttachOverlay   bool
-	volAttachCursor    int
-	volAttachVolume    volumeItem // volume awaiting a server pick for attach
+	volAttachOverlay     bool
+	volAttachCursor      int
+	volAttachVolume      volumeItem // volume awaiting a server pick for attach
 
 	// Clients (nil until a profile is activated)
 	minioClient    *minio.Client
@@ -319,20 +319,20 @@ type rootModel struct {
 	organizationID string // default org from active profile, used for billing
 
 	// Billing state (stateBilling)
-	billingMonths      []billingMonth
-	billingDetail      []billingConsumptionRow
-	billingPeriod      string // "YYYY-MM" currently shown
-	billingCursor      int    // row cursor in detail table
-	billingScrollY     int
-	billingExportMsg     string // confirmation message to show
-	billingExportOverlay bool
-	billingExportFrom    string // "YYYY-MM"
-	billingExportTo      string // "YYYY-MM"
-	billingExportField   int    // 0 = from focused, 1 = to focused
+	billingMonths          []billingMonth
+	billingDetail          []billingConsumptionRow
+	billingPeriod          string // "YYYY-MM" currently shown
+	billingCursor          int    // row cursor in detail table
+	billingScrollY         int
+	billingExportMsg       string // confirmation message to show
+	billingExportOverlay   bool
+	billingExportFrom      string  // "YYYY-MM"
+	billingExportTo        string  // "YYYY-MM"
+	billingExportField     int     // 0 = from focused, 1 = to focused
 	billingCurrentDiscount float64 // discount for the currently displayed detail period
 	billingProjectIdx      int     // 0 = all (org level), 1..n = m.projects[idx-1]
-	billingProjectOverlay bool // project picker overlay visible
-	billingProjectCursor  int  // cursor inside the overlay list
+	billingProjectOverlay  bool    // project picker overlay visible
+	billingProjectCursor   int     // cursor inside the overlay list
 
 	// Clipboard feedback (OSC 52 copy via tea.SetClipboard)
 	clipboardNote string // "Copied → clipboard" flash shown in the top bar
