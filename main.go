@@ -123,6 +123,9 @@ type rootModel struct {
 	regionPickerOverlay bool
 	regionPickerCursor  int
 
+	// Help overlay state
+	helpOverlay bool
+
 	// Dashboard selection state
 	activeService   int
 	bucketCursor    int
@@ -891,6 +894,9 @@ func (m rootModel) View() tea.View {
 		content = m.drawIAMBrowser()
 	default:
 		content = m.drawDashboard()
+	}
+	if m.helpOverlay {
+		content = m.renderHelp()
 	}
 	return tea.View{
 		Content:     content,

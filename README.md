@@ -26,6 +26,7 @@ A keyboard-driven terminal UI for managing your [Scaleway](https://www.scaleway.
 - **Billing view** — browse monthly costs, filter by project, export date-range to CSV
 - **Copy to clipboard** — copy server/node IPs, registry pull commands, secret values, S3 object keys, and API keys straight to your system clipboard via OSC 52 (supported by iTerm2, macOS Terminal, Windows Terminal, kitty, alacritty, foot, and most modern terminals)
 - **Vim-style keyboard navigation** — `j/k`, `/` to filter, and single-key actions throughout
+- **In-TUI help overlay** — `?` / `F1` lists the keys for the current screen (Esc / `?` / `F1` closes)
 
 ## Prerequisites
 
@@ -62,6 +63,7 @@ On first launch you will be presented with a profile picker. Select a profile an
 | `Enter` | Select / open |
 | `/` | Filter list |
 | `g` | Switch region (dashboard) |
+| `?` / `F1` | Show help (per-screen keys) |
 | `F5` | Refresh |
 | `Esc` | Back / cancel / clear filter |
 | `q` | Quit |

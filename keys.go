@@ -214,6 +214,11 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleSecConfirmDeleteKey(msg)
 	}
 
+	// ── Help overlay: swallow all keys while active ──
+	if m.helpOverlay {
+		return m.handleHelpKey(msg)
+	}
+
 	switch msg.String() {
 	case "ctrl+c", "q":
 		// Only confirm/transfer overlays can be active here: the input overlay
@@ -373,6 +378,8 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.billingProjectKey()
 	case "g", "G":
 		return m.regionKey()
+	case "?", "f1":
+		return m.helpKey()
 	case "/":
 		if m.state == stateDashboard && m.focus == focusContent && m.activeService == serviceInstance {
 			return m.instanceStartFilterKey()
