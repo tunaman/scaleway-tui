@@ -107,6 +107,9 @@ func (m *rootModel) resetRegionScopedState() {
 	m.bucketFiltering = false
 	m.clusterCursor = 0
 	m.prevBucketSel = -1
+	m.cockpitURL, m.cockpitToken = "", ""
+	m.bucketTrends = nil
+	m.bucketTrendLoading = ""
 	m.registryCursor = 0
 	m.registryScrollY = 0
 	m.registryFilter = ""

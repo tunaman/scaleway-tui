@@ -92,6 +92,7 @@ func (m rootModel) applyCockpitSizes(msg cockpitSizesMsg) (rootModel, tea.Cmd) {
 	}
 	m.cockpitState = cockpitDone
 	m.cockpitErr = msg.err
+	m.cockpitURL, m.cockpitToken = msg.baseURL, msg.token
 	for i := range m.buckets {
 		b := &m.buckets[i]
 		u, ok := msg.sizes[b.name]
@@ -150,6 +151,9 @@ func (m rootModel) fetchCockpitBucketSizes() tea.Cmd {
 			sizes, err = queryBucketUsage(baseURL, token, string(region))
 		}
 		msg.sizes, msg.err = sizes, err
+		if err == nil {
+			msg.baseURL, msg.token = baseURL, token
+		}
 		return msg
 	}
 }
@@ -226,27 +230,45 @@ func queryBucketUsage(baseURL, token, region string) (map[string]bucketUsage, er
 	return out, nil
 }
 
-// promResponse is the subset of the Prometheus /api/v1/query response we use.
+// promResponse is the subset of the Prometheus query API response we use.
+// Instant queries fill Value, range queries fill Values.
 type promResponse struct {
 	Status string `json:"status"`
 	Error  string `json:"error"`
 	Data   struct {
 		Result []struct {
 			Metric map[string]string `json:"metric"`
-			Value  [2]any            `json:"value"` // [unix ts, "value"]
+			Value  [2]any            `json:"value"`  // [unix ts, "value"]
+			Values [][2]any          `json:"values"` // range: [[unix ts, "value"], ...]
 		} `json:"result"`
 	} `json:"data"`
 }
 
-// queryCockpitVector runs an instant PromQL query (a metric name or an
-// expression) and returns its latest value per bucket name. Series labelled with another region are skipped.
-func queryCockpitVector(baseURL, token, metric, region string) (map[string]float64, error) {
+// promSample parses one [unix ts, "value"] pair.
+func promSample(p [2]any) (ts float64, v float64, ok bool) {
+	ts, ok = p[0].(float64)
+	if !ok {
+		return 0, 0, false
+	}
+	s, ok := p[1].(string)
+	if !ok {
+		return 0, 0, false
+	}
+	v, err := strconv.ParseFloat(s, 64)
+	if err != nil {
+		return 0, 0, false
+	}
+	return ts, v, true
+}
+
+// cockpitPromQuery calls a Prometheus API endpoint ("query" or
+// "query_range") on the Cockpit data source.
+func cockpitPromQuery(baseURL, token, endpoint string, params url.Values) (*promResponse, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	endpoint := strings.TrimRight(baseURL, "/") + "/prometheus/api/v1/query?" +
-		url.Values{"query": {metric}}.Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	u := strings.TrimRight(baseURL, "/") + "/prometheus/api/v1/" + endpoint + "?" + params.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return nil, fmt.Errorf("cockpit query: %w", err)
 	}
@@ -272,6 +294,16 @@ func queryCockpitVector(baseURL, token, metric, region string) (map[string]float
 	if resp.StatusCode != http.StatusOK || pr.Status != "success" {
 		return nil, fmt.Errorf("cockpit query: HTTP %d: %s", resp.StatusCode, pr.Error)
 	}
+	return &pr, nil
+}
+
+// queryCockpitVector runs an instant PromQL query (a metric name or an
+// expression) and returns its latest value per bucket name. Series labelled with another region are skipped.
+func queryCockpitVector(baseURL, token, metric, region string) (map[string]float64, error) {
+	pr, err := cockpitPromQuery(baseURL, token, "query", url.Values{"query": {metric}})
+	if err != nil {
+		return nil, err
+	}
 
 	out := make(map[string]float64, len(pr.Data.Result))
 	for _, r := range pr.Data.Result {
@@ -288,18 +320,153 @@ func queryCockpitVector(baseURL, token, metric, region string) (map[string]float
 		if name == "" {
 			continue
 		}
-		s, ok := r.Value[1].(string)
+		_, v, ok := promSample(r.Value)
 		if !ok {
-			continue
-		}
-		v, err := strconv.ParseFloat(s, 64)
-		if err != nil {
 			continue
 		}
 		// Several series for one bucket (e.g. per storage class) add up.
 		out[name] += v
 	}
 	return out, nil
+}
+
+// ─────────────────────────────────────────────
+// Cockpit — 30-day size trend for one bucket
+// ─────────────────────────────────────────────
+
+const (
+	trendDays   = 30
+	trendPoints = 30 // one sparkline cell per point; fits the bucket info pane
+)
+
+// trendPoint is one sample of a bucket's total size.
+type trendPoint struct {
+	ts    int64 // unix seconds
+	bytes int64
+}
+
+// fetchBucketTrend fetches the bucket's total size (all storage classes)
+// over the last trendDays, sampled at trendPoints evenly spaced points.
+func (m rootModel) fetchBucketTrend(bucketName string) tea.Cmd {
+	baseURL, token := m.cockpitURL, m.cockpitToken
+	projectID, region := m.projectID, m.region()
+	return func() tea.Msg {
+		msg := bucketTrendMsg{bucket: bucketName, projectID: projectID, region: region}
+		end := time.Now().Unix()
+		span := int64(trendDays * 24 * 3600)
+		step := span / (trendPoints - 1)
+		query := fmt.Sprintf("sum(%s{resource_id=%s})", cockpitMetricBytes, strconv.Quote(bucketName))
+		pr, err := cockpitPromQuery(baseURL, token, "query_range", url.Values{
+			"query": {query},
+			"start": {strconv.FormatInt(end-span, 10)},
+			"end":   {strconv.FormatInt(end, 10)},
+			"step":  {strconv.FormatInt(step, 10)},
+		})
+		if err != nil {
+			msg.err = err
+			return msg
+		}
+		for _, r := range pr.Data.Result {
+			for _, p := range r.Values {
+				if ts, v, ok := promSample(p); ok {
+					msg.points = append(msg.points, trendPoint{ts: int64(ts), bytes: int64(v)})
+				}
+			}
+		}
+		return msg
+	}
+}
+
+// maybeFetchTrend returns a trend fetch for the bucket unless it is cached,
+// already loading, or Cockpit isn't usable.
+func (m *rootModel) maybeFetchTrend(bucketName string) tea.Cmd {
+	if m.cockpitURL == "" || m.cockpitToken == "" || m.bucketTrendLoading == bucketName {
+		return nil
+	}
+	if _, ok := m.bucketTrends[bucketName]; ok {
+		return nil
+	}
+	m.bucketTrendLoading = bucketName
+	return m.fetchBucketTrend(bucketName)
+}
+
+// applyBucketTrend handles bucketTrendMsg. A failed fetch is cached too (as
+// an entry with err set) so moving the cursor doesn't retry it in a loop; F5
+// clears the cache.
+func (m rootModel) applyBucketTrend(msg bucketTrendMsg) (rootModel, tea.Cmd) {
+	if msg.projectID != m.projectID || msg.region != m.region() {
+		return m, nil
+	}
+	if m.bucketTrendLoading == msg.bucket {
+		m.bucketTrendLoading = ""
+	}
+	if m.bucketTrends == nil {
+		m.bucketTrends = map[string]bucketTrend{}
+	}
+	m.bucketTrends[msg.bucket] = bucketTrend{points: msg.points, err: msg.err}
+	// The cursor may have moved on while this was loading.
+	return m, m.maybeCalculateSize()
+}
+
+// trendDelta returns the size change over the last `days` days of the
+// trend and the number of days actually covered (less than `days` for a
+// bucket younger than that). ok is false with fewer than two points.
+func trendDelta(points []trendPoint, days int) (delta int64, coveredDays int, ok bool) {
+	if len(points) < 2 {
+		return 0, 0, false
+	}
+	last := points[len(points)-1]
+	from := last.ts - int64(days)*24*3600
+	for _, p := range points {
+		if p.ts >= from {
+			if p.ts == last.ts {
+				return 0, 0, false
+			}
+			covered := int((last.ts - p.ts + 12*3600) / (24 * 3600)) // round to whole days
+			return last.bytes - p.bytes, covered, true
+		}
+	}
+	return 0, 0, false
+}
+
+// sparkline renders values as block characters scaled between their min and
+// max. A flat series renders as a row of the lowest block.
+func sparkline(points []trendPoint) string {
+	const blocks = "▁▂▃▄▅▆▇█"
+	runes := []rune(blocks)
+	if len(points) == 0 {
+		return ""
+	}
+	lo, hi := points[0].bytes, points[0].bytes
+	for _, p := range points {
+		// util.go's min/max are int-only and shadow the builtins.
+		if p.bytes < lo {
+			lo = p.bytes
+		}
+		if p.bytes > hi {
+			hi = p.bytes
+		}
+	}
+	var b strings.Builder
+	for _, p := range points {
+		idx := 0
+		if hi > lo {
+			idx = int(float64(p.bytes-lo) / float64(hi-lo) * float64(len(runes)-1))
+		}
+		b.WriteRune(runes[idx])
+	}
+	return b.String()
+}
+
+// formatBytesDelta formats a signed size change, e.g. "+1.20 GB", "−3 B".
+func formatBytesDelta(d int64) string {
+	switch {
+	case d > 0:
+		return "+" + formatBytes(d)
+	case d < 0:
+		return "−" + formatBytes(-d)
+	}
+	return "±0 B"
 }
 
 // formatGrowth formats a 30-day size change for the bucket list's growth

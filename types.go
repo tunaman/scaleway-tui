@@ -281,7 +281,26 @@ type cockpitSizesMsg struct {
 	region    scw.Region
 	sizes     map[string]bucketUsage
 	newToken  string
+	// baseURL + token are set on success so later per-bucket trend queries
+	// can reuse them.
+	baseURL string
+	token   string
+	err     error
+}
+
+// bucketTrendMsg carries one bucket's 30-day size history from Cockpit.
+type bucketTrendMsg struct {
+	bucket    string
+	projectID string
+	region    scw.Region
+	points    []trendPoint
 	err       error
+}
+
+// bucketTrend is a cached bucketTrendMsg result (err set = fetch failed).
+type bucketTrend struct {
+	points []trendPoint
+	err    error
 }
 
 type sizeMsg struct {

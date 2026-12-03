@@ -305,6 +305,9 @@ func (m rootModel) filteredIAMLogs() []iamLog {
 	return out
 }
 
+// maybeCalculateSize runs the selection side effects for the highlighted
+// bucket: its 30-day Cockpit trend (when not cached) and, when no size is
+// known yet, the exact recursive size count.
 func (m *rootModel) maybeCalculateSize() tea.Cmd {
 	if m.activeService != serviceObjectStorage {
 		return nil
@@ -317,13 +320,15 @@ func (m *rootModel) maybeCalculateSize() tea.Cmd {
 		// Wait for the Cockpit answer; applyCockpitSizes re-runs this.
 		return nil
 	}
+	b := fb[m.bucketCursor]
+	trendCmd := m.maybeFetchTrend(b.name)
 	if m.bucketCursor == m.prevBucketSel {
-		return nil
+		return trendCmd
 	}
 	m.prevBucketSel = m.bucketCursor
-	if b := fb[m.bucketCursor]; b.sizeReady {
+	if b.sizeReady {
 		// Already known (Cockpit estimate or an earlier exact count).
-		return nil
+		return trendCmd
 	}
-	return m.calculateSize()
+	return tea.Batch(trendCmd, m.calculateSize())
 }
