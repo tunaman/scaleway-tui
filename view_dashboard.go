@@ -251,7 +251,7 @@ func (m rootModel) renderStatusBar() string {
 			hotkey("/", "Filter"),
 			hotkey("C", "New bucket"),
 			hotkey("S", "Exact size"),
-			hotkey("O", "Sort by growth"),
+			hotkey("O", "Sort"),
 			hotkey("Esc", "Back"),
 			hotkey("Q", "Quit"),
 		)
@@ -360,17 +360,22 @@ func (m rootModel) renderBuckets(totalW, height int, borderColor color.Color) st
 	scrollW := 1
 	nameW := listW - 2 - 2 - scrollW // innerW(listW-2) - prefix(2) - scrollbar(1)
 
-	// 30-day growth column (Cockpit), carved out of the name column's right
-	// edge; only shown when Cockpit sizes loaded.
-	// growthPad keeps the values off the scrollbar.
-	const growthPad = 2
-	growthW := 0
-	if m.cockpitState == cockpitDone && m.cockpitErr == nil && nameW-12-growthPad >= 16 {
-		growthW = 12 + growthPad // dropped on terminals too narrow to keep a usable name column
+	// SIZE and GROWTH 30D columns (Cockpit), carved out of the name column's
+	// right edge; only shown when Cockpit sizes loaded, and dropped on
+	// terminals too narrow to keep a usable name column.
+	const (
+		sizeColW   = 11 // "1023.9 GB" plus a gap
+		growthColW = 12 // "+1023.9 GB" plus a gap
+		colsPad    = 2  // keeps the values off the scrollbar
+	)
+	colsW := 0
+	if m.cockpitState == cockpitDone && m.cockpitErr == nil && nameW-sizeColW-growthColW-colsPad >= 16 {
+		colsW = sizeColW + growthColW + colsPad
 	}
-	nameColW := nameW - growthW
+	nameColW := nameW - colsW
+	sizeCell := func(b bucket) string { return fmt.Sprintf("%*s", sizeColW, formatSize(b)) }
 	growthCell := func(b bucket) string {
-		return fmt.Sprintf("%*s", growthW-growthPad, formatGrowth(b)) + strings.Repeat(" ", growthPad)
+		return fmt.Sprintf("%*s", growthColW, formatGrowth(b)) + strings.Repeat(" ", colsPad)
 	}
 
 	visible := m.filteredBuckets()
@@ -439,15 +444,20 @@ func (m rootModel) renderBuckets(totalW, height int, borderColor color.Color) st
 		if i == m.bucketCursor {
 			// Plain text only: the background must span the whole row.
 			plain := padRight(name, nameColW)
-			if growthW > 0 {
-				plain += growthCell(b)
+			if colsW > 0 {
+				plain += sizeCell(b) + growthCell(b)
 			}
 			rowStr = lipgloss.NewStyle().
 				Background(colBg3).Foreground(colFg).Bold(true).
 				Width(listW - 2).Render("▌ " + plain + sb)
 		} else {
 			cells := padRight(name, nameColW)
-			if growthW > 0 {
+			if colsW > 0 {
+				sc := colFg
+				if !b.sizeReady {
+					sc = colComment
+				}
+				cells += lipgloss.NewStyle().Foreground(sc).Render(sizeCell(b))
 				gc := colComment
 				switch {
 				case b.hasGrowth && b.growth30d > 0:
@@ -482,12 +492,16 @@ func (m rootModel) renderBuckets(totalW, height int, borderColor color.Color) st
 		if hint != "" {
 			header += lipgloss.NewStyle().Foreground(colComment).Faint(true).Render(hint)
 		}
-		if growthW > 0 {
-			label := "GROWTH 30D"
-			if m.bucketSortGrowth {
-				label = "GROWTH 30D▼"
+		if colsW > 0 {
+			sizeLabel, growthLabel := "SIZE", "GROWTH 30D"
+			switch m.bucketSort {
+			case bucketSortSize:
+				sizeLabel += "▼"
+			case bucketSortGrowth:
+				growthLabel += "▼"
 			}
-			header += lipgloss.NewStyle().Foreground(colComment).Bold(true).Render(fmt.Sprintf("%*s", growthW-growthPad, label) + strings.Repeat(" ", growthPad))
+			header += lipgloss.NewStyle().Foreground(colComment).Bold(true).Render(
+				fmt.Sprintf("%*s%*s", sizeColW, sizeLabel, growthColW, growthLabel) + strings.Repeat(" ", colsPad))
 		}
 	}
 

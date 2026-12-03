@@ -62,7 +62,7 @@ func TestBucketSortByGrowth(t *testing.T) {
 		{name: "fast", hasGrowth: true, growth30d: 900},
 		{name: "slow", hasGrowth: true, growth30d: 10},
 	}}
-	m.bucketSortGrowth = true
+	m.bucketSort = bucketSortGrowth
 	var names []string
 	for _, b := range m.filteredBuckets() {
 		names = append(names, b.name)
@@ -100,7 +100,7 @@ func TestBucketListGrowthColumn(t *testing.T) {
 		}
 	}
 
-	m.bucketSortGrowth = true
+	m.bucketSort = bucketSortGrowth
 	if out := stripANSI(m.renderBuckets(120, 12, colBorder)); !strings.Contains(out, "GROWTH 30D▼") {
 		t.Error("header should mark the growth sort")
 	}
@@ -144,5 +144,70 @@ func TestBucketGrowthColumnRightPadding(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("growth column lacks right padding (%q):\n%s", want, out)
 		}
+	}
+}
+
+func TestFormatSize(t *testing.T) {
+	if got := formatSize(bucket{}); got != "—" {
+		t.Errorf("unknown size = %q, want —", got)
+	}
+	if got := formatSize(bucket{sizeReady: true, sizeBytes: 1536 << 30}); got != "1.5 TB" {
+		t.Errorf("size = %q, want 1.5 TB", got)
+	}
+}
+
+func TestBucketSortCycle(t *testing.T) {
+	m := rootModel{activeService: serviceObjectStorage, buckets: []bucket{
+		{name: "unknown"},
+		{name: "big-slow", sizeReady: true, sizeBytes: 900, hasGrowth: true, growth30d: 1},
+		{name: "small-fast", sizeReady: true, sizeBytes: 10, hasGrowth: true, growth30d: 50},
+	}}
+	order := func() string {
+		var names []string
+		for _, b := range m.filteredBuckets() {
+			names = append(names, b.name)
+		}
+		return strings.Join(names, ",")
+	}
+	want := []string{
+		"big-slow,small-fast,unknown", // size
+		"small-fast,big-slow,unknown", // growth
+		"unknown,big-slow,small-fast", // original
+	}
+	for i, w := range want {
+		m.bucketCursor = 1
+		m, _ = m.bucketSortKey()
+		if got := order(); got != w {
+			t.Errorf("after %d presses: order = %s, want %s", i+1, got, w)
+		}
+		if m.bucketCursor != 0 {
+			t.Errorf("after %d presses: cursor = %d, want 0", i+1, m.bucketCursor)
+		}
+	}
+}
+
+func TestBucketListSizeColumn(t *testing.T) {
+	m := rootModel{
+		activeService: serviceObjectStorage,
+		cockpitState:  cockpitDone,
+		buckets: []bucket{
+			{name: "sel", sizeReady: true, sizeBytes: 3 << 40, hasGrowth: true, growth30d: 1 << 30},
+			{name: "pending"},
+		},
+	}
+	out := stripANSI(m.renderBuckets(120, 12, colBorder))
+	for _, want := range []string{"SIZE", "3.0 TB", "+1.0 GB  "} {
+		if !strings.Contains(out, want) {
+			t.Errorf("bucket list lacks %q:\n%s", want, out)
+		}
+	}
+	m.bucketSort = bucketSortSize
+	out = stripANSI(m.renderBuckets(120, 12, colBorder))
+	if !strings.Contains(out, "SIZE▼") || strings.Contains(out, "30D▼") {
+		t.Errorf("size sort should mark only the SIZE header:\n%s", out)
+	}
+	// Narrow terminal: both columns drop out together.
+	if out := stripANSI(m.renderBuckets(60, 12, colBorder)); strings.Contains(out, "SIZE") || strings.Contains(out, "GROWTH") {
+		t.Errorf("columns should hide on a narrow terminal:\n%s", out)
 	}
 }
