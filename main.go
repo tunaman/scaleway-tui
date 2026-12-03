@@ -143,6 +143,7 @@ type rootModel struct {
 	cockpitToken       string // query token for cockpitURL
 	bucketTrends       map[string]bucketTrend
 	bucketTrendLoading string // bucket whose 30-day trend is being fetched
+	bucketSortGrowth   bool   // O: order the bucket list by 30-day growth
 
 	// K8s browser state (stateK8sBrowser)
 	k8sBrowserCluster     cluster

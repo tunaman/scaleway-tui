@@ -38,6 +38,13 @@ const (
 	cockpitMetricObjects = "object_storage_bucket_objects_total"
 )
 
+// cockpitGrowthQuery is each bucket's total size change (all storage
+// classes) over the last 30 days. Buckets younger than that have no sample
+// 30 days back and drop out of the result. Cockpit's default (free) metrics
+// retention is 31 days, so 30 days is the longest window that always works.
+var cockpitGrowthQuery = fmt.Sprintf(
+	"sum by (resource_id) (%[1]s) - sum by (resource_id) (%[1]s offset 30d)", cockpitMetricBytes)
+
 // cockpitState values (rootModel.cockpitState).
 const (
 	cockpitIdle = iota
@@ -58,6 +65,8 @@ var errCockpitUnauthorized = errors.New("cockpit token rejected")
 type bucketUsage struct {
 	sizeBytes int64
 	objCount  int
+	growth30d int64 // size change over the last 30 days
+	hasGrowth bool  // false when the bucket has no sample 30 days back
 }
 
 func cockpitTokenKey(projectID string, region scw.Region) string {
@@ -87,8 +96,12 @@ func (m rootModel) applyCockpitSizes(msg cockpitSizesMsg) (rootModel, tea.Cmd) {
 	for i := range m.buckets {
 		b := &m.buckets[i]
 		u, ok := msg.sizes[b.name]
-		if !ok || (b.sizeReady && !b.sizeApprox) {
+		if !ok {
 			continue
+		}
+		b.growth30d, b.hasGrowth = u.growth30d, u.hasGrowth
+		if b.sizeReady && !b.sizeApprox {
+			continue // keep the exact count; growth still applies
 		}
 		b.sizeBytes, b.objCount = u.sizeBytes, u.objCount
 		b.sizeReady, b.sizeApprox = true, true
@@ -204,6 +217,16 @@ func queryBucketUsage(baseURL, token, region string) (map[string]bucketUsage, er
 		u.objCount = int(v)
 		out[name] = u
 	}
+	// Growth is a nice-to-have: a failed query leaves the column empty
+	// rather than failing the sizes.
+	if growthBy, err := queryCockpitVector(baseURL, token, cockpitGrowthQuery, region); err == nil {
+		for name, v := range growthBy {
+			if u, ok := out[name]; ok {
+				u.growth30d, u.hasGrowth = int64(v), true
+				out[name] = u
+			}
+		}
+	}
 	return out, nil
 }
 
@@ -274,8 +297,8 @@ func cockpitPromQuery(baseURL, token, endpoint string, params url.Values) (*prom
 	return &pr, nil
 }
 
-// queryCockpitVector runs an instant query for metric and returns its latest
-// value per bucket name. Series labelled with another region are skipped.
+// queryCockpitVector runs an instant PromQL query (a metric name or an
+// expression) and returns its latest value per bucket name. Series labelled with another region are skipped.
 func queryCockpitVector(baseURL, token, metric, region string) (map[string]float64, error) {
 	pr, err := cockpitPromQuery(baseURL, token, "query", url.Values{"query": {metric}})
 	if err != nil {
@@ -444,4 +467,31 @@ func formatBytesDelta(d int64) string {
 		return "−" + formatBytes(-d)
 	}
 	return "±0 B"
+}
+
+// formatGrowth formats a 30-day size change for the bucket list's growth
+// column: "+1.2 GB", "−340 MB", "0 B", or "—" when unknown.
+func formatGrowth(b bucket) string {
+	if !b.hasGrowth {
+		return "—"
+	}
+	d := b.growth30d
+	sign := "+"
+	if d < 0 {
+		sign, d = "−", -d
+	} else if d == 0 {
+		return "0 B"
+	}
+	// One decimal keeps the column narrow.
+	switch {
+	case d >= 1<<40:
+		return fmt.Sprintf("%s%.1f TB", sign, float64(d)/(1<<40))
+	case d >= 1<<30:
+		return fmt.Sprintf("%s%.1f GB", sign, float64(d)/(1<<30))
+	case d >= 1<<20:
+		return fmt.Sprintf("%s%.1f MB", sign, float64(d)/(1<<20))
+	case d >= 1<<10:
+		return fmt.Sprintf("%s%.1f KB", sign, float64(d)/(1<<10))
+	}
+	return fmt.Sprintf("%s%d B", sign, d)
 }

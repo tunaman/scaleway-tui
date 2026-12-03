@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -57,16 +58,35 @@ func (m rootModel) filteredRegistryTags(img registryImage) []registryTag {
 // filteredBuckets returns the subset of m.buckets whose names contain the
 // current filter string (case-insensitive). When the filter is empty the full
 // slice is returned without allocating a new one.
+// filteredBuckets returns the buckets matching the filter, ordered by 30-day
+// growth (largest first, unknown last) when m.bucketSortGrowth is on.
 func (m rootModel) filteredBuckets() []bucket {
-	if m.bucketFilter == "" {
-		return m.buckets
-	}
-	needle := strings.ToLower(m.bucketFilter)
-	var out []bucket
-	for _, b := range m.buckets {
-		if strings.Contains(strings.ToLower(b.name), needle) {
-			out = append(out, b)
+	out := m.buckets
+	if m.bucketFilter != "" {
+		needle := strings.ToLower(m.bucketFilter)
+		out = nil
+		for _, b := range m.buckets {
+			if strings.Contains(strings.ToLower(b.name), needle) {
+				out = append(out, b)
+			}
 		}
+	}
+	if m.bucketSortGrowth {
+		out = slices.Clone(out) // never reorder m.buckets itself
+		slices.SortStableFunc(out, func(a, b bucket) int {
+			switch {
+			case a.hasGrowth != b.hasGrowth:
+				if a.hasGrowth {
+					return -1
+				}
+				return 1
+			case a.growth30d > b.growth30d:
+				return -1
+			case a.growth30d < b.growth30d:
+				return 1
+			}
+			return 0
+		})
 	}
 	return out
 }
