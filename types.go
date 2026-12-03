@@ -28,6 +28,9 @@ type bucket struct {
 	sizeBytes int64
 	objCount  int
 	sizeReady bool
+	// sizeApprox is true when sizeBytes/objCount come from Cockpit metrics
+	// (refreshed ~hourly) rather than from an exact recursive listing.
+	sizeApprox bool
 }
 
 type cluster struct {
@@ -263,6 +266,18 @@ type dataMsg struct {
 	// (the lists then carry whatever did succeed); the Volumes pane shows it
 	// instead of a bare "no volumes found" message.
 	volumeErr error
+}
+
+// cockpitSizesMsg carries Cockpit-reported usage for every bucket of a
+// project + region. err is non-nil when Cockpit couldn't be used (the
+// dashboard then falls back to exact sizes). newToken is a freshly created
+// query token to persist.
+type cockpitSizesMsg struct {
+	projectID string
+	region    scw.Region
+	sizes     map[string]bucketUsage
+	newToken  string
+	err       error
 }
 
 type sizeMsg struct {

@@ -133,6 +133,13 @@ type rootModel struct {
 	clusterCursor   int
 	prevBucketSel   int
 
+	// Cockpit bucket sizes (cmd_cockpit.go). While a fetch is pending the
+	// exact (recursive listing) size calculation is held back; buckets that
+	// got a Cockpit size skip it unless the user asks with S.
+	cockpitState       int    // cockpitIdle / cockpitPending / cockpitDone
+	cockpitErr         error  // why Cockpit sizes are unavailable (nil = fine)
+	bucketExactLoading string // bucket whose exact size is being counted on request
+
 	// K8s browser state (stateK8sBrowser)
 	k8sBrowserCluster     cluster
 	k8sBrowserNodePools   []nodePool
@@ -747,7 +754,12 @@ func (m rootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.project = msg.projects[0].name
 		}
 		// Also kick off the private-IP resolution for the first server.
-		cmds := []tea.Cmd{m.maybeCalculateSize(), m.selectedServerPrivateIPCmd()}
+		// Bucket sizes come from Cockpit first; the exact recursive count only
+		// runs (via maybeCalculateSize) once that answer is in.
+		m.cockpitState = cockpitPending
+		m.cockpitErr = nil
+		m.bucketExactLoading = ""
+		cmds := []tea.Cmd{m.fetchCockpitBucketSizes(), m.selectedServerPrivateIPCmd()}
 		if hasTransientVolume(m.volumes, m.snapshots) {
 			cmds = append(cmds, pollVolumesAfterDelay())
 		}
@@ -759,10 +771,17 @@ func (m rootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.buckets[i].sizeBytes = msg.sizeBytes
 				m.buckets[i].objCount = msg.objCount
 				m.buckets[i].sizeReady = true
+				m.buckets[i].sizeApprox = false
 				break
 			}
 		}
+		if m.bucketExactLoading == msg.bucketName {
+			m.bucketExactLoading = ""
+		}
 		return m, nil
+
+	case cockpitSizesMsg:
+		return m.applyCockpitSizes(msg)
 
 	case billingOverviewMsg:
 		m.loading = false

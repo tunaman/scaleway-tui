@@ -491,6 +491,9 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if m.state == stateDashboard && m.activeService == serviceInstance && !m.loading && m.instConfirmAction == instActionNone {
 			return m.instancePowerOffKey()
 		}
+		if m.state == stateDashboard && m.activeService == serviceObjectStorage && m.focus == focusContent && !m.loading {
+			return m.bucketExactSizeKey()
+		}
 	case "x", "X":
 		// Volumes: detach the selected (attached) volume from its server.
 		if m.state == stateDashboard && m.activeService == serviceVolumes && m.volFocus == 0 &&

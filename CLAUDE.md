@@ -28,11 +28,12 @@ The codebase is a single Go package (`package main`) split across these files:
 |---|---|
 | `main.go` | Constants, Dracula palette, `rootModel` struct (incl. billing + org state), `Init`, `Update`, `View`, `main` |
 | `types.go` | All data structs and tea message types |
-| `config.go` | `tuiConfig`, `loadTUIConfig`, `saveTUIConfig`, `buildClients` |
+| `config.go` | `tuiConfig` (incl. `cockpit_tokens`), `loadTUIConfig`, `saveTUIConfig`, `updateTUIConfig` (load-modify-save — use it so other fields aren't wiped), `buildClients` |
 | `keys.go` | Central key dispatcher: `handleKey` (input overlay + per-service filter/overlay intercepts + key routing), `handleEsc`/`handleUp`/`handleDown`/`handleEnter` state dispatchers, `copyToClipboard` (OSC 52 copy via `tea.SetClipboard` + top-bar note) |
 | `keys_*.go` | Per-service key handlers (`keys_picker.go` incl. `activateProfile`, `keys_dashboard.go` incl. nav + dashboard-content dispatch, `keys_s3.go`, `keys_k8s.go`, `keys_instance.go`, `keys_volumes.go`, `keys_billing.go`, `keys_registry.go`, `keys_secrets.go`, `keys_iam.go`) |
 | `filter.go` | `filteredBuckets/RegistryImages/RegistryTags/RegistryNamespaces/Secrets/SecretVersions`, `maybeCalculateSize` |
 | `util.go` | `panelBox`, `padRight`, `renderVScrollBar`, `formatBytes`, `formatEuroShort`, `parentPrefix`, `expandHome`, `safeRelPath`, `prevMonth`, `nextMonth`, `moneyToFloat`, `min`, `max` |
+| `cmd_cockpit.go` | Approximate bucket sizes from Cockpit: `fetchCockpitBucketSizes` (Scaleway metrics data source via `ListDataSources`, auto-created `read_only_metrics` token stored in config.json per project/region, recreated once on 401/403), `queryBucketUsage`/`queryCockpitVector` (Prometheus HTTP API, `X-Token` header), `applyCockpitSizes` (`cockpitSizesMsg` handler) |
 | `cmd_s3.go` | `fetchData`, `calculateSize`, `fetchBucketContents`, `createBucket/Folder`, `uploadFile`, `downloadFiles` (multi-file, `.part` temp + rename), `deleteEntries`, `progressReader` |
 | `cmd_instance.go` | `listServersAllZones` (all zones × all states of the region), `serverFromSDK` (collects `ipamIPIDs` from `PrivateNics`), `fetchServers`, `powerServer`, `pollServersAfterDelay`, `regionZones`, `fetchServerPrivateIP` + `selectedServerPrivateIPCmd` (lazy IPAM private-IP resolution) |
 | `cmd_volumes.go` | `listVolumesAllZones` + `listZoneVolumes` (all zones × **both** the Instance API (local `l_ssd`/scratch) and the Block API (`sbs_*`), project-filtered, merged; a zone fails only when all four sub-fetches fail), `volumeFromSDK`/`snapshotFromSDK` + `blockVolumeFromSDK`/`blockSnapshotFromSDK` (block rows carry the attached server as a `References` ID only), `isBlockVolume`, `hasTransientVolume` (poll trigger; block + legacy states + ref attaching/detaching), `fetchVolumes` (partial failures ride along in `volumesMsg.err`), `pollVolumesAfterDelay`, `deleteSnapshot`/`deleteVolume` (Block API for `sbs_*`, Instance API for legacy), `attachVolume`/`detachVolume` (Instance API only — the Block API has no attach/detach) |
@@ -78,6 +79,7 @@ The Volumes & Snapshots service (`serviceVolumes`) is also dashboard-level only.
 ### Async I/O Pattern
 All blocking work (API calls, file uploads) uses `tea.Cmd` closures that return custom message types:
 - `dataMsg` — initial data load
+- `cockpitSizesMsg` — Cockpit usage for every bucket (`object_storage_bucket_usage_bytes_total` / `object_storage_bucket_objects_total`, refreshed ~hourly). Fired from the `dataMsg` handler; while `m.cockpitState == cockpitPending`, `maybeCalculateSize` holds back the exact count. Buckets with a Cockpit value are marked `sizeApprox` and skip the exact count; on any Cockpit failure (or a bucket missing from the metrics) the exact recursive count (`sizeMsg`) runs as before. `S` on the Object Storage dashboard forces an exact count (`bucketExactSizeKey`)
 - `bucketContentsMsg` — S3 directory listing
 - `uploadProgressMsg` — streamed upload progress
 - `downloadProgressMsg` — streamed download progress (per-file byte counts + i/N file counter; `done` carries the status-bar summary)

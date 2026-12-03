@@ -79,7 +79,7 @@ func (m rootModel) switchRegion(newRegion string) (rootModel, tea.Cmd) {
 	m.resetRegionScopedState()
 	m.err = nil
 	// Persist the choice for the next launch.
-	saveTUIConfig(tuiConfig{ActiveProfile: m.activeProfileName, ActiveRegion: newRegion})
+	updateTUIConfig(func(c *tuiConfig) { c.ActiveProfile, c.ActiveRegion = m.activeProfileName, newRegion })
 	m.loading = true
 	return m, tea.Batch(m.spin.Tick, m.fetchData())
 }
