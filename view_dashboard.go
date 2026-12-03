@@ -362,13 +362,15 @@ func (m rootModel) renderBuckets(totalW, height int, borderColor color.Color) st
 
 	// 30-day growth column (Cockpit), carved out of the name column's right
 	// edge; only shown when Cockpit sizes loaded.
+	// growthPad keeps the values off the scrollbar.
+	const growthPad = 2
 	growthW := 0
-	if m.cockpitState == cockpitDone && m.cockpitErr == nil && nameW-12 >= 16 {
-		growthW = 12 // dropped on terminals too narrow to keep a usable name column
+	if m.cockpitState == cockpitDone && m.cockpitErr == nil && nameW-12-growthPad >= 16 {
+		growthW = 12 + growthPad // dropped on terminals too narrow to keep a usable name column
 	}
 	nameColW := nameW - growthW
 	growthCell := func(b bucket) string {
-		return fmt.Sprintf("%*s", growthW, formatGrowth(b))
+		return fmt.Sprintf("%*s", growthW-growthPad, formatGrowth(b)) + strings.Repeat(" ", growthPad)
 	}
 
 	visible := m.filteredBuckets()
@@ -485,7 +487,7 @@ func (m rootModel) renderBuckets(totalW, height int, borderColor color.Color) st
 			if m.bucketSortGrowth {
 				label = "GROWTH 30D▼"
 			}
-			header += lipgloss.NewStyle().Foreground(colComment).Bold(true).Render(fmt.Sprintf("%*s", growthW, label))
+			header += lipgloss.NewStyle().Foreground(colComment).Bold(true).Render(fmt.Sprintf("%*s", growthW-growthPad, label) + strings.Repeat(" ", growthPad))
 		}
 	}
 

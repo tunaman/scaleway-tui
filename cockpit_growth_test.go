@@ -129,3 +129,20 @@ func TestBucketSelectedRowPlainWithGrowth(t *testing.T) {
 		}
 	}
 }
+
+func TestBucketGrowthColumnRightPadding(t *testing.T) {
+	m := rootModel{
+		activeService: serviceObjectStorage,
+		cockpitState:  cockpitDone,
+		buckets: []bucket{
+			{name: "sel", hasGrowth: true, growth30d: 1 << 30},
+			{name: "other", hasGrowth: true, growth30d: 2 << 30},
+		},
+	}
+	out := stripANSI(m.renderBuckets(120, 12, colBorder))
+	for _, want := range []string{"+1.0 GB  ", "+2.0 GB  ", "GROWTH 30D  "} {
+		if !strings.Contains(out, want) {
+			t.Errorf("growth column lacks right padding (%q):\n%s", want, out)
+		}
+	}
+}
