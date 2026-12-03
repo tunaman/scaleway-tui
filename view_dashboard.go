@@ -250,6 +250,7 @@ func (m rootModel) renderStatusBar() string {
 			hotkey("Enter", "Open"),
 			hotkey("/", "Filter"),
 			hotkey("C", "New bucket"),
+			hotkey("S", "Exact size"),
 			hotkey("Esc", "Back"),
 			hotkey("Q", "Quit"),
 		)
@@ -501,15 +502,25 @@ func (m rootModel) renderBucketDetail() string {
 		lipgloss.NewStyle().Foreground(colComment).Bold(true).Render(" Usage:"),
 	}
 
+	faint := lipgloss.NewStyle().Foreground(colComment).Faint(true)
 	if b.sizeReady {
 		lines = append(lines,
 			usageKey("Objects:", fmt.Sprintf("%d", b.objCount), colGreen),
 			usageKey("Size:", formatBytes(b.sizeBytes), colBlue),
 		)
+		switch {
+		case m.bucketExactLoading == b.name:
+			lines = append(lines, faint.Render("  Counting exactly…"))
+		case b.sizeApprox:
+			lines = append(lines, faint.Render("  Cockpit, updated hourly"), faint.Render("  S: exact count"))
+		}
 	} else {
 		lines = append(lines,
 			lipgloss.NewStyle().Faint(true).Render("  Calculating…"),
 		)
+		if m.cockpitErr != nil && m.cockpitState == cockpitDone {
+			lines = append(lines, faint.Render("  (Cockpit sizes unavailable)"))
+		}
 	}
 
 	return lipgloss.JoinVertical(lipgloss.Left, lines...)

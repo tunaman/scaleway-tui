@@ -112,6 +112,17 @@ func (m rootModel) s3Esc() (rootModel, tea.Cmd) {
 	return m, nil
 }
 
+// bucketExactSizeKey (S on the Object Storage dashboard) counts the selected
+// bucket's size exactly by listing every object, replacing a Cockpit estimate.
+func (m rootModel) bucketExactSizeKey() (rootModel, tea.Cmd) {
+	fb := m.filteredBuckets()
+	if len(fb) == 0 || m.bucketCursor >= len(fb) || m.bucketExactLoading != "" {
+		return m, nil
+	}
+	m.bucketExactLoading = fb[m.bucketCursor].name
+	return m, m.calculateSize()
+}
+
 // s3CreateBucketInput / s3CreateFolderInput open the matching create dialog.
 func (m rootModel) s3CreateBucketInput() (rootModel, tea.Cmd) {
 	m.input.active = true

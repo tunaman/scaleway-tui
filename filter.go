@@ -293,9 +293,17 @@ func (m *rootModel) maybeCalculateSize() tea.Cmd {
 	if len(fb) == 0 || m.bucketCursor >= len(fb) {
 		return nil
 	}
+	if m.cockpitState == cockpitPending {
+		// Wait for the Cockpit answer; applyCockpitSizes re-runs this.
+		return nil
+	}
 	if m.bucketCursor == m.prevBucketSel {
 		return nil
 	}
 	m.prevBucketSel = m.bucketCursor
+	if b := fb[m.bucketCursor]; b.sizeReady {
+		// Already known (Cockpit estimate or an earlier exact count).
+		return nil
+	}
 	return m.calculateSize()
 }

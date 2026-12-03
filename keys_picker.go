@@ -58,7 +58,7 @@ func (m rootModel) activateProfile(name string) tea.Cmd {
 		if err != nil {
 			return errMsg{err}
 		}
-		saveTUIConfig(tuiConfig{ActiveProfile: name, ActiveRegion: region})
+		updateTUIConfig(func(c *tuiConfig) { c.ActiveProfile, c.ActiveRegion = name, region })
 
 		// Read default_project_id and default_organization_id directly from
 		// the profile — no API call needed.

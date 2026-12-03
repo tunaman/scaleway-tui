@@ -20,15 +20,28 @@ import (
 // This means we never need to parse YAML ourselves or depend on gopkg.in/yaml.v3
 // for Scaleway credentials.
 //
-// Our own ~/.config/scw-tui/config.json only stores UI preferences (last profile
-// + last used region). Credentials live only in the Scaleway config.
+// Our own ~/.config/scw-tui/config.json stores UI preferences (last profile +
+// last used region) plus the read-only Cockpit metrics tokens scw-tui creates
+// for bucket sizes. Account credentials live only in the Scaleway config.
 // ─────────────────────────────────────────────
 
 // tuiConfig is stored at ~/.config/scw-tui/config.json.
-// It is intentionally minimal — credentials live only in the Scaleway config.
+// Account credentials live only in the Scaleway config; the only secrets here
+// are read-only Cockpit metrics tokens (file is written 0600).
 type tuiConfig struct {
 	ActiveProfile string `json:"active_profile"`
 	ActiveRegion  string `json:"active_region"`
+	// CockpitTokens maps cockpitTokenKey(project, region) to the secret key of
+	// a read_only_metrics Cockpit token (see cmd_cockpit.go).
+	CockpitTokens map[string]string `json:"cockpit_tokens,omitempty"`
+}
+
+// updateTUIConfig loads the config, applies fn and saves it, so callers that
+// change one field don't wipe the others.
+func updateTUIConfig(fn func(*tuiConfig)) {
+	cfg := loadTUIConfig()
+	fn(&cfg)
+	saveTUIConfig(cfg)
 }
 
 // loadTUIConfig reads our TUI config. Returns empty struct on first run.
