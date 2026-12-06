@@ -141,6 +141,81 @@ func pollNodesAfterDelay() tea.Cmd {
 	}
 }
 
+// hasTransientPool reports whether any pool is still transitioning (scaling,
+// upgrading or deleting) and therefore worth polling.
+func hasTransientPool(pools []nodePool) bool {
+	for _, p := range pools {
+		switch p.status {
+		case "scaling", "upgrading", "deleting":
+			return true
+		}
+	}
+	return false
+}
+
+// pollPoolsAfterDelay waits 3 seconds then fires a k8sPoolPollTickMsg,
+// used to refresh the pool list while a pool is scaling.
+func pollPoolsAfterDelay() tea.Cmd {
+	return func() tea.Msg {
+		time.Sleep(3 * time.Second)
+		return k8sPoolPollTickMsg{}
+	}
+}
+
+// scalePool sets the desired node count of a pool with autoscaling disabled.
+func (m rootModel) scalePool(cl cluster, poolID, poolName string, size uint32) tea.Cmd {
+	return func() tea.Msg {
+		k8sAPI := k8s.NewAPI(m.scwClient)
+		_, err := k8sAPI.UpdatePool(&k8s.UpdatePoolRequest{
+			Region: scw.Region(cl.region),
+			PoolID: poolID,
+			Size:   scw.Uint32Ptr(size),
+		})
+		if err != nil {
+			return errMsg{fmt.Errorf("scale pool: %w", err)}
+		}
+		return k8sPoolUpdatedMsg{note: fmt.Sprintf("%q scaled → %d node(s)", poolName, size)}
+	}
+}
+
+// scalePoolRange sets the autoscaling min/max node range of a pool with
+// autoscaling enabled (the fixed Size field is managed by the autoscaler).
+func (m rootModel) scalePoolRange(cl cluster, poolID, poolName string, minSize, maxSize uint32) tea.Cmd {
+	return func() tea.Msg {
+		k8sAPI := k8s.NewAPI(m.scwClient)
+		_, err := k8sAPI.UpdatePool(&k8s.UpdatePoolRequest{
+			Region:  scw.Region(cl.region),
+			PoolID:  poolID,
+			MinSize: scw.Uint32Ptr(minSize),
+			MaxSize: scw.Uint32Ptr(maxSize),
+		})
+		if err != nil {
+			return errMsg{fmt.Errorf("scale pool: %w", err)}
+		}
+		return k8sPoolUpdatedMsg{note: fmt.Sprintf("%q autoscaling range → %d-%d", poolName, minSize, maxSize)}
+	}
+}
+
+// togglePoolAutohealing enables or disables autohealing on a pool.
+func (m rootModel) togglePoolAutohealing(cl cluster, poolID, poolName string, enabled bool) tea.Cmd {
+	return func() tea.Msg {
+		k8sAPI := k8s.NewAPI(m.scwClient)
+		state := "disabled"
+		if enabled {
+			state = "enabled"
+		}
+		_, err := k8sAPI.UpdatePool(&k8s.UpdatePoolRequest{
+			Region:      scw.Region(cl.region),
+			PoolID:      poolID,
+			Autohealing: scw.BoolPtr(enabled),
+		})
+		if err != nil {
+			return errMsg{fmt.Errorf("toggle autohealing: %w", err)}
+		}
+		return k8sPoolUpdatedMsg{note: fmt.Sprintf("Autohealing %s for %q", state, poolName)}
+	}
+}
+
 // replaceNode drains a node and provisions a fresh replacement.
 func (m rootModel) replaceNode(nodeID, region string) tea.Cmd {
 	return func() tea.Msg {

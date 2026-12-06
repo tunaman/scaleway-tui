@@ -331,6 +331,7 @@ const (
 	inputModeSecretNewVersion
 	inputModeSecretUpdateDesc
 	inputModeSecret
+	inputModeK8sScale
 )
 
 // createDoneMsg is sent after a successful create/upload operation.
@@ -415,6 +416,14 @@ type k8sNodesMsg struct {
 type k8sNodeRebootedMsg struct{}
 type k8sNodeReplacedMsg struct{}
 type k8sNodePollTickMsg struct{}
+
+// k8sPoolUpdatedMsg is sent after a pool mutation (scale or autohealing
+// toggle) succeeds. note flashes in the top bar.
+type k8sPoolUpdatedMsg struct{ note string }
+
+// k8sPoolPollTickMsg refreshes the pool list while a pool is transitioning
+// (scaling / upgrading / deleting).
+type k8sPoolPollTickMsg struct{}
 
 // kubeConfigMsg reports where the cluster kubeconfig was saved.
 type kubeConfigMsg struct{ path string }

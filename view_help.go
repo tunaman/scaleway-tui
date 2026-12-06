@@ -49,9 +49,11 @@ func (m rootModel) helpContent() (title string, rows []helpRow, hint string) {
 			{"Tab", "Pools / Nodes"},
 			{"R", "Reboot node (with confirmation)"},
 			{"X", "Replace node (with confirmation)"},
+			{"S", "Scale pool — node count or autoscaling range (pools pane)"},
+			{"H", "Toggle pool autohealing (pools pane)"},
 			{"K", "Save kubeconfig"},
 			{"C", "Copy node's public IP (nodes pane)"},
-		}, "Esc back · F5 refresh nodes · q quit"
+		}, "Esc back · F5 refresh · q quit"
 	case stateRegistryBrowser:
 		return "CONTAINER REGISTRY — BROWSER", []helpRow{
 			{"↑↓", "Navigate images / tags"},

@@ -515,20 +515,55 @@ func (m rootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case k8sNodePoolsMsg:
 		m.loading = false
+		// A refresh (after a pool update) keeps the cursor, focus and nodes
+		// pane; only the initial open resets them.
+		refresh := m.state == stateK8sBrowser
 		m.k8sBrowserCluster = msg.cluster
 		m.k8sBrowserNodePools = msg.nodePools
-		m.k8sBrowserNodes = nil
-		m.k8sBrowserFocus = 0
-		m.k8sBrowserPoolCursor = 0
-		m.k8sBrowserPoolScrollY = 0
-		m.k8sBrowserNodeCursor = 0
-		m.k8sBrowserNodeScrollY = 0
-		m.k8sConfirmReboot = false
-		m.state = stateK8sBrowser
-		// Immediately fetch nodes for the first pool if present.
+		if !refresh {
+			m.k8sBrowserNodes = nil
+			m.k8sBrowserFocus = 0
+			m.k8sBrowserPoolCursor = 0
+			m.k8sBrowserPoolScrollY = 0
+			m.k8sBrowserNodeCursor = 0
+			m.k8sBrowserNodeScrollY = 0
+			m.k8sConfirmReboot = false
+			m.state = stateK8sBrowser
+			// Immediately fetch nodes for the first pool if present.
+			if len(msg.nodePools) > 0 {
+				m.k8sNodesLoading = true
+				return m, m.fetchNodes(msg.cluster, msg.nodePools[0].id)
+			}
+			return m, nil
+		}
+		// Clamp the cursor/scroll into the (possibly shorter) pool list.
+		if m.k8sBrowserPoolCursor >= len(msg.nodePools) {
+			m.k8sBrowserPoolCursor = max(0, len(msg.nodePools)-1)
+		}
+		if m.k8sBrowserPoolScrollY >= len(msg.nodePools) {
+			m.k8sBrowserPoolScrollY = max(0, len(msg.nodePools)-1)
+		}
+		// Keep polling while any pool is still transitioning.
+		if hasTransientPool(msg.nodePools) {
+			return m, pollPoolsAfterDelay()
+		}
+		// Settled: refresh the selected pool's nodes so the nodes pane
+		// reflects the new size.
 		if len(msg.nodePools) > 0 {
 			m.k8sNodesLoading = true
-			return m, m.fetchNodes(msg.cluster, msg.nodePools[0].id)
+			return m, m.fetchNodes(msg.cluster, msg.nodePools[m.k8sBrowserPoolCursor].id)
+		}
+		return m, nil
+
+	case k8sPoolUpdatedMsg:
+		m.loading = true
+		m, clear := m.flashNote(msg.note, kubeConfigNoteDuration)
+		return m, tea.Batch(clear, m.spin.Tick, m.fetchNodePools(m.k8sBrowserCluster))
+
+	case k8sPoolPollTickMsg:
+		// Only poll while the K8s browser is on screen.
+		if m.state == stateK8sBrowser {
+			return m, m.fetchNodePools(m.k8sBrowserCluster)
 		}
 		return m, nil
 
