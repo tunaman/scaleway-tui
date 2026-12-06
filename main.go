@@ -1,7 +1,10 @@
 package main
 
 import (
+	"errors"
+	"flag"
 	"fmt"
+	"io"
 	"os"
 
 	"charm.land/bubbles/v2/spinner"
@@ -947,7 +950,44 @@ func (m rootModel) View() tea.View {
 // main
 // ─────────────────────────────────────────────
 
+// parseCLIArgs parses command-line args (the entries after the program name).
+// It recognises -version; -h/-help and unknown flags are surfaced through the
+// returned error (flag.ErrHelp for help, anything else for a parse failure),
+// with the usage/error message written to usageOut. Split out from main so
+// tests can drive it without launching the TUI or tripping os.Exit.
+func parseCLIArgs(args []string, usageOut io.Writer) (showVersion bool, err error) {
+	fs := flag.NewFlagSet("scw-tui", flag.ContinueOnError)
+	fs.SetOutput(usageOut)
+	fs.BoolVar(&showVersion, "version", false, "print the version and exit")
+	fs.Usage = func() { printUsage(fs) }
+	if err = fs.Parse(args); err != nil {
+		return false, err
+	}
+	return showVersion, nil
+}
+
+// printUsage writes the -help message to the flag set's output.
+func printUsage(fs *flag.FlagSet) {
+	header := "scw-tui — a keyboard-driven terminal UI for Scaleway\n\n" +
+		"Usage: scw-tui [flags]\n\n" +
+		"Flags:\n"
+	fmt.Fprint(fs.Output(), header) //nolint:errcheck // usage text to a terminal; errors are irrelevant
+	fs.PrintDefaults()
+}
+
 func main() {
+	showVersion, err := parseCLIArgs(os.Args[1:], os.Stderr)
+	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			os.Exit(0) // -h/-help: usage already printed
+		}
+		os.Exit(2) // parse error: message already printed
+	}
+	if showVersion {
+		fmt.Println("scw-tui " + version)
+		return
+	}
+
 	// Use the SDK's own config loader — reads ~/.config/scw/config.yaml
 	// (or $SCW_CONFIG_PATH) and handles all XDG path logic for us.
 	scwCfg, err := scw.LoadConfig()
