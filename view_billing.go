@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"image/color"
+	"sort"
 	"strings"
 	"time"
 
@@ -29,8 +30,13 @@ func (m rootModel) renderBillingContent(totalW, height int, borderColor color.Co
 	chartW := (totalW * 6) / 10
 	tableW := totalW - chartW
 
+	left := m.renderBillingChart(chartW, height)
+	if m.billingChartView == billingChartBreakdown {
+		left = m.renderBillingCategoryBreakdown(chartW, height)
+	}
+
 	return lipgloss.JoinHorizontal(lipgloss.Top,
-		m.renderBillingChart(chartW, height),
+		left,
 		m.renderBillingDetail(tableW, height),
 	)
 }
@@ -295,6 +301,114 @@ func (m rootModel) renderBillingChart(w, h int) string {
 		append(lines, strings.Repeat("─", innerW), xAxis)...,
 	)
 	return panelBox("6-MONTH OVERVIEW", w, h, colPurple, content)
+}
+
+// renderBillingCategoryBreakdown draws the left panel in "category breakdown"
+// mode: one row per category for the selected period with a share bar (scaled
+// to the largest category), the amount, its percentage of the period total,
+// and the month-over-month change vs the previous period. Data comes from
+// billingMonths[].byCategory, which the overview fetch already populates.
+func (m rootModel) renderBillingCategoryBreakdown(w, h int) string {
+	innerW := w - 2 // inside panel borders
+
+	// Collect the selected period's and the previous period's category totals.
+	var cur, prev map[string]float64
+	prevPeriod := prevMonth(m.billingPeriod)
+	for _, bm := range m.billingMonths {
+		switch bm.period {
+		case m.billingPeriod:
+			cur = bm.byCategory
+		case prevPeriod:
+			prev = bm.byCategory
+		}
+	}
+	if len(cur) == 0 {
+		return panelBox("CATEGORY BREAKDOWN", w, h, colPurple,
+			lipgloss.NewStyle().Faint(true).Render("No data"))
+	}
+
+	// Period total (for the share %) and the largest category (bar scale).
+	total, maxAmt := 0.0, 0.0
+	for _, v := range cur {
+		total += v
+		if v > maxAmt {
+			maxAmt = v
+		}
+	}
+
+	// Categories sorted by amount, largest first.
+	cats := make([]string, 0, len(cur))
+	for c := range cur {
+		cats = append(cats, c)
+	}
+	sort.Slice(cats, func(i, j int) bool { return cur[cats[i]] > cur[cats[j]] })
+
+	const nameW, amtW, shareW, deltaW = 13, 9, 5, 8
+	barAreaW := max(1, innerW-nameW-amtW-shareW-deltaW-4) // 4 = the column gaps
+	maxRows := max(1, h-listRowOverhead)
+
+	var rows []string
+	for i, c := range cats {
+		if i >= maxRows {
+			break
+		}
+		amt := cur[c]
+		share := 0.0
+		if total > 0 {
+			share = amt / total * 100
+		}
+		// Bar length clamped to [1, barAreaW] for positive amounts. Negative
+		// consumption (credits/refunds) must not feed a negative count to
+		// strings.Repeat (which panics); those get an empty bar.
+		barLen := 0
+		if maxAmt > 0 && amt > 0 {
+			barLen = int(amt / maxAmt * float64(barAreaW))
+			if barLen < 1 {
+				barLen = 1
+			}
+			if barLen > barAreaW {
+				barLen = barAreaW
+			}
+		}
+		bar := lipgloss.NewStyle().Foreground(colPurple).Render(strings.Repeat("█", barLen)) +
+			strings.Repeat(" ", barAreaW-barLen)
+
+		deltaStr, deltaCol := billingMoMDelta(cur, prev, c)
+
+		rows = append(rows,
+			padRight(truncateToWidth(c, nameW), nameW)+" "+
+				bar+" "+
+				padRight(fmt.Sprintf("€%.2f", amt), amtW)+" "+
+				padRight(fmt.Sprintf("%.0f%%", share), shareW)+" "+
+				padRight(lipgloss.NewStyle().Foreground(deltaCol).Render(deltaStr), deltaW),
+		)
+	}
+
+	return panelBox("CATEGORY BREAKDOWN", w, h, colPurple,
+		lipgloss.JoinVertical(lipgloss.Left, rows...))
+}
+
+// billingMoMDelta returns the month-over-month change for cat as a display
+// string and colour: ▲ (red) when spend rose, ▼ (green) when it fell, "—"
+// when unchanged, and "new" for a category that was absent last period.
+func billingMoMDelta(cur, prev map[string]float64, cat string) (string, color.Color) {
+	c, okC := cur[cat]
+	p, okP := prev[cat]
+	if !okP || p == 0 {
+		if okC && c > 0 {
+			return "new", colComment
+		}
+		return "—", colComment
+	}
+	pct := (c - p) / p * 100
+	switch {
+	case pct > 0.5:
+		return fmt.Sprintf("▲ +%.0f%%", pct), colRed
+	case pct < -0.5:
+		return fmt.Sprintf("▼ %.0f%%", pct), colGreen
+	default:
+		return "—", colComment
+	}
 }
 
 // renderBillingDetail shows the consumption table for the current period.
