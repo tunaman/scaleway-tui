@@ -6,17 +6,18 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// TestHandleFilterKeyAppliesEdits drives every inline filter mode through
-// type → backspace → enter → esc and checks the edits land on the model
-// returned by Update. Regression: handleFilterKey had a value receiver, so it
-// returned a stale copy and the filter could never be typed into or exited
-// (the app looked hung — every key, incl. q/esc, was swallowed).
-func TestHandleFilterKeyAppliesEdits(t *testing.T) {
-	modes := []struct {
-		name   string
-		active func(*rootModel) *bool
-		filter func(*rootModel) *string
-	}{
+// filterMode binds one inline filter mode's active/filter fields so tests can
+// drive every mode through the same assertions.
+type filterMode struct {
+	name   string
+	active func(*rootModel) *bool
+	filter func(*rootModel) *string
+}
+
+// inlineFilterModes lists all nine inline filter modes — keep in sync with the
+// handleFilterKey call sites in keys.go.
+func inlineFilterModes() []filterMode {
+	return []filterMode{
 		{"bucket", func(m *rootModel) *bool { return &m.bucketFiltering }, func(m *rootModel) *string { return &m.bucketFilter }},
 		{"regBrowser", func(m *rootModel) *bool { return &m.regBrowserFiltering }, func(m *rootModel) *string { return &m.regBrowserFilter }},
 		{"regTag", func(m *rootModel) *bool { return &m.regTagFiltering }, func(m *rootModel) *string { return &m.regTagFilter }},
@@ -27,11 +28,19 @@ func TestHandleFilterKeyAppliesEdits(t *testing.T) {
 		{"instances", func(m *rootModel) *bool { return &m.instFiltering }, func(m *rootModel) *string { return &m.instFilter }},
 		{"volumes", func(m *rootModel) *bool { return &m.volFiltering }, func(m *rootModel) *string { return &m.volFilter }},
 	}
+}
+
+// TestHandleFilterKeyAppliesEdits drives every inline filter mode through
+// type → backspace → enter → esc and checks the edits land on the model
+// returned by Update. Regression: handleFilterKey had a value receiver, so it
+// returned a stale copy and the filter could never be typed into or exited
+// (the app looked hung — every key, incl. q/esc, was swallowed).
+func TestHandleFilterKeyAppliesEdits(t *testing.T) {
 	press := func(m rootModel, k tea.KeyPressMsg) rootModel {
 		res, _ := m.Update(k)
 		return res.(rootModel)
 	}
-	for _, mode := range modes {
+	for _, mode := range inlineFilterModes() {
 		t.Run(mode.name, func(t *testing.T) {
 			m := rootModel{width: 160, height: 45, state: stateDashboard, focus: focusContent}
 			*mode.active(&m) = true
@@ -57,6 +66,29 @@ func TestHandleFilterKeyAppliesEdits(t *testing.T) {
 			m = press(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 			if *mode.active(&m) || *mode.filter(&m) != "" {
 				t.Fatalf("esc did not clear filter mode: active=%v filter=%q", *mode.active(&m), *mode.filter(&m))
+			}
+		})
+	}
+}
+
+// TestFilterModesQuitOnCtrlC checks every inline filter mode quits on ctrl+c.
+// ctrl+c is the universal quit key, so it must work even while a filter is
+// being typed (previously only the registry tag filter honoured it).
+func TestFilterModesQuitOnCtrlC(t *testing.T) {
+	for _, mode := range inlineFilterModes() {
+		t.Run(mode.name, func(t *testing.T) {
+			m := rootModel{width: 160, height: 45, state: stateDashboard, focus: focusContent}
+			*mode.active(&m) = true
+			_, cmd := m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
+			if cmd == nil {
+				t.Fatal("ctrl+c in filter mode should return a quit command")
+			}
+			msg := cmd()
+			if msg == nil {
+				t.Fatal("quit command returned no message")
+			}
+			if _, ok := msg.(tea.QuitMsg); !ok {
+				t.Fatalf("expected QuitMsg from ctrl+c, got %T", msg)
 			}
 		})
 	}

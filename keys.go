@@ -165,7 +165,7 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	// ── Per-service filter modes and overlays (keys_<service>.go) ──
 	if m.bucketFiltering {
-		return m.handleFilterKey(msg, &m.bucketFiltering, &m.bucketFilter, m.resetBucketFilterCursors, false)
+		return m.handleFilterKey(msg, &m.bucketFiltering, &m.bucketFilter, m.resetBucketFilterCursors)
 	}
 	if m.billingProjectOverlay {
 		return m.handleBillingProjectOverlayKey(msg)
@@ -189,28 +189,28 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleRegConfirmDeleteKey(msg)
 	}
 	if m.regBrowserFiltering {
-		return m.handleFilterKey(msg, &m.regBrowserFiltering, &m.regBrowserFilter, m.resetRegBrowserFilterCursors, false)
+		return m.handleFilterKey(msg, &m.regBrowserFiltering, &m.regBrowserFilter, m.resetRegBrowserFilterCursors)
 	}
 	if m.regTagFiltering {
-		return m.handleFilterKey(msg, &m.regTagFiltering, &m.regTagFilter, m.resetRegTagFilterCursors, true)
+		return m.handleFilterKey(msg, &m.regTagFiltering, &m.regTagFilter, m.resetRegTagFilterCursors)
 	}
 	if m.registryFiltering {
-		return m.handleFilterKey(msg, &m.registryFiltering, &m.registryFilter, m.resetRegistryFilterCursors, false)
+		return m.handleFilterKey(msg, &m.registryFiltering, &m.registryFilter, m.resetRegistryFilterCursors)
 	}
 	if m.secretFiltering {
-		return m.handleFilterKey(msg, &m.secretFiltering, &m.secretFilter, m.resetSecretFilterCursors, false)
+		return m.handleFilterKey(msg, &m.secretFiltering, &m.secretFilter, m.resetSecretFilterCursors)
 	}
 	if m.secBrowserFiltering {
-		return m.handleFilterKey(msg, &m.secBrowserFiltering, &m.secBrowserFilter, m.resetSecBrowserFilterCursors, false)
+		return m.handleFilterKey(msg, &m.secBrowserFiltering, &m.secBrowserFilter, m.resetSecBrowserFilterCursors)
 	}
 	if m.iamFiltering {
-		return m.handleFilterKey(msg, &m.iamFiltering, &m.iamFilter, m.resetIAMFilterCursors, false)
+		return m.handleFilterKey(msg, &m.iamFiltering, &m.iamFilter, m.resetIAMFilterCursors)
 	}
 	if m.instFiltering {
-		return m.handleFilterKey(msg, &m.instFiltering, &m.instFilter, m.resetInstFilterCursors, false)
+		return m.handleFilterKey(msg, &m.instFiltering, &m.instFilter, m.resetInstFilterCursors)
 	}
 	if m.volFiltering {
-		return m.handleFilterKey(msg, &m.volFiltering, &m.volFilter, m.resetVolFilterCursors, false)
+		return m.handleFilterKey(msg, &m.volFiltering, &m.volFilter, m.resetVolFilterCursors)
 	}
 	if m.secConfirmDelete {
 		return m.handleSecConfirmDeleteKey(msg)
@@ -622,15 +622,14 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // All nine list filter modes (bucket, registry namespace/browser/tag, secret
 // dashboard/browser, IAM, instances, volumes) share this handler: active and
 // filter bind the mode's fields, reset zeroes the list's cursor(s)/scroll
-// (pointer receiver, so it mutates the model handleKey returns), and
-// quitOnCtrlC mirrors the historical per-mode behaviour — only the registry
-// tag filter quits on ctrl+c.
+// (pointer receiver, so it mutates the model handleKey returns). Every mode
+// quits on ctrl+c, consistent with the rest of the app.
 // ─────────────────────────────────────────────
 
 // The handler itself must also use a pointer receiver: active/filter point
 // into the caller's model, so a value receiver would return a stale copy and
 // silently drop every edit (the filter could then never be typed into or left).
-func (m *rootModel) handleFilterKey(msg tea.KeyPressMsg, active *bool, filter *string, reset func(), quitOnCtrlC bool) (rootModel, tea.Cmd) {
+func (m *rootModel) handleFilterKey(msg tea.KeyPressMsg, active *bool, filter *string, reset func()) (rootModel, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
 		*active = false
@@ -654,9 +653,7 @@ func (m *rootModel) handleFilterKey(msg tea.KeyPressMsg, active *bool, filter *s
 	case "down":
 		return m.handleDown()
 	case "ctrl+c":
-		if quitOnCtrlC {
-			return *m, tea.Quit
-		}
+		return *m, tea.Quit
 	default:
 		if msg.Text != "" {
 			*filter += msg.Text
