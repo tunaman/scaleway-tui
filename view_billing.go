@@ -100,6 +100,71 @@ func (m rootModel) renderBillingProjectOverlay() string {
 	)
 }
 
+// renderBillingCategoryOverlay shows a centered category picker that filters
+// the detail table by category. "All categories" is entry 0.
+func (m rootModel) renderBillingCategoryOverlay() string {
+	cats := m.billingCategories()
+	entries := make([]string, 0, len(cats)+1)
+	entries = append(entries, "All categories")
+	entries = append(entries, cats...)
+
+	hint := "  ↑↓ navigate · Enter select · Esc cancel"
+
+	// Overlay wide enough for the hint line and all category names.
+	overlayW := lipgloss.Width(hint) + 8 // border(2) + padding(4) + breathing room(2)
+	for _, label := range entries {
+		if n := lipgloss.Width(label) + 12; n > overlayW {
+			overlayW = n
+		}
+	}
+
+	rowW := overlayW - 6 // inside border(2) + padding(4)
+	var rows []string
+	for i, label := range entries {
+		// Entry 0 is "All categories" (active when no filter); entry i>0 is
+		// cats[i-1], active when it is the selected filter.
+		active := m.billingCategoryFilter == ""
+		if i > 0 {
+			active = m.billingCategoryFilter == cats[i-1]
+		}
+		cursor := i == m.billingCategoryCursor
+
+		checkmark := "  "
+		if active {
+			checkmark = lipgloss.NewStyle().Foreground(colGreen).Render("✓ ")
+		}
+
+		rowContent := checkmark + label
+		if cursor {
+			rows = append(rows, lipgloss.NewStyle().
+				Background(colBg3).Foreground(colFg).Bold(true).
+				Width(rowW).Render("▌ "+rowContent))
+		} else {
+			rows = append(rows, lipgloss.NewStyle().
+				Background(colBg2).Foreground(colFg).Width(rowW).Render("  "+rowContent))
+		}
+	}
+
+	hintRendered := lipgloss.NewStyle().Foreground(colComment).Background(colBg2).Faint(true).Width(rowW).Render(hint)
+
+	body := lipgloss.JoinVertical(lipgloss.Left,
+		append(rows, "", hintRendered)...,
+	)
+
+	dialog := lipgloss.NewStyle().
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(colPurple).
+		Background(colBg2).
+		Padding(1, 2).
+		Width(overlayW).
+		Render(body)
+
+	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, dialog,
+		lipgloss.WithWhitespaceChars(" "),
+		lipgloss.WithWhitespaceStyle(lipgloss.NewStyle().Foreground(colBg)),
+	)
+}
+
 // renderBillingExportOverlay shows a date-range picker before exporting CSV.
 func (m rootModel) renderBillingExportOverlay() string {
 	fmtPeriod := func(p string) string {
@@ -240,9 +305,13 @@ func (m rootModel) renderBillingDetail(w, h int) string {
 	valW := 10
 	prodW := max(1, innerW-2-catW-valW-scrollW) // prefix(2) + catW + prodW + valW + scrollW = innerW
 
+	filtered := m.filteredBillingDetail()
+	filteredActive := m.billingCategoryFilter != ""
+
 	// Reserve rows below the scroll area: divider + TOTAL (2), or divider + SUBTOTAL + DISCOUNT + TOTAL (4).
+	// A category filter shows only the divider + the category TOTAL (2).
 	footerRows := 2
-	if m.billingCurrentDiscount > 0 {
+	if m.billingCurrentDiscount > 0 && !filteredActive {
 		footerRows = 4
 	}
 	listH := max(1, h-listRowOverhead-footerRows)
@@ -257,7 +326,7 @@ func (m rootModel) renderBillingDetail(w, h int) string {
 	}
 	scrollY = max(0, scrollY)
 
-	vScrollBar := renderVScrollBar(len(m.billingDetail), scrollY, listH)
+	vScrollBar := renderVScrollBar(len(filtered), scrollY, listH)
 
 	header := lipgloss.NewStyle().Foreground(colComment).Bold(true).Render(
 		"  " + padRight("CATEGORY", catW) +
@@ -266,13 +335,17 @@ func (m rootModel) renderBillingDetail(w, h int) string {
 	)
 
 	var rows []string
-	if len(m.billingDetail) == 0 {
-		rows = append(rows, lipgloss.NewStyle().Faint(true).Render("  No data for this period."))
+	if len(filtered) == 0 {
+		msg := "  No data for this period."
+		if filteredActive {
+			msg = "  No rows for this category in this period."
+		}
+		rows = append(rows, lipgloss.NewStyle().Faint(true).Render(msg))
 	}
 
-	end := min(scrollY+listH, len(m.billingDetail))
+	end := min(scrollY+listH, len(filtered))
 	for i := scrollY; i < end; i++ {
-		r := m.billingDetail[i]
+		r := filtered[i]
 		cost := fmt.Sprintf("%.2f", r.valueEUR)
 		sb := ""
 		if i-scrollY < len(vScrollBar) {
@@ -289,36 +362,48 @@ func (m rootModel) renderBillingDetail(w, h int) string {
 		rows = append(rows, rowStr)
 	}
 
-	// Pinned footer — sum all detail rows regardless of scroll position.
-	subtotalAmt := 0.0
-	for _, r := range m.billingDetail {
-		subtotalAmt += r.valueEUR
-	}
-
+	// Pinned footer — sum the displayed rows regardless of scroll position.
+	// Under a category filter only the category TOTAL is shown (the org-level
+	// discount is not broken down per category).
 	var footerLines []string
-	if m.billingCurrentDiscount > 0 {
-		subtotalStr := fmt.Sprintf("€%.2f", subtotalAmt)
-		subtotalRowStr := padRight("SUBTOTAL", catW+prodW) + padRight(subtotalStr, valW)
-		footerLines = append(footerLines,
-			lipgloss.NewStyle().Foreground(colComment).Width(innerW).Render("  "+subtotalRowStr),
-		)
-		discountStr := fmt.Sprintf("-€%.2f", m.billingCurrentDiscount)
-		discountRowStr := padRight("DISCOUNT", catW+prodW) + padRight(discountStr, valW)
-		footerLines = append(footerLines,
-			lipgloss.NewStyle().Foreground(colYellow).Width(innerW).Render("  "+discountRowStr),
-		)
-		totalAmt := subtotalAmt - m.billingCurrentDiscount
-		totalCostStr := fmt.Sprintf("€%.2f", totalAmt)
-		totalRowStr := padRight("TOTAL", catW+prodW) + padRight(totalCostStr, valW)
+	if filteredActive {
+		catTotal := 0.0
+		for _, r := range filtered {
+			catTotal += r.valueEUR
+		}
+		totalRowStr := padRight("TOTAL", catW+prodW) + padRight(fmt.Sprintf("€%.2f", catTotal), valW)
 		footerLines = append(footerLines,
 			lipgloss.NewStyle().Foreground(colGreen).Bold(true).Width(innerW).Render("  "+totalRowStr),
 		)
 	} else {
-		totalCostStr := fmt.Sprintf("€%.2f", subtotalAmt)
-		totalRowStr := padRight("TOTAL", catW+prodW) + padRight(totalCostStr, valW)
-		footerLines = append(footerLines,
-			lipgloss.NewStyle().Foreground(colGreen).Bold(true).Width(innerW).Render("  "+totalRowStr),
-		)
+		subtotalAmt := 0.0
+		for _, r := range m.billingDetail {
+			subtotalAmt += r.valueEUR
+		}
+		if m.billingCurrentDiscount > 0 {
+			subtotalStr := fmt.Sprintf("€%.2f", subtotalAmt)
+			subtotalRowStr := padRight("SUBTOTAL", catW+prodW) + padRight(subtotalStr, valW)
+			footerLines = append(footerLines,
+				lipgloss.NewStyle().Foreground(colComment).Width(innerW).Render("  "+subtotalRowStr),
+			)
+			discountStr := fmt.Sprintf("-€%.2f", m.billingCurrentDiscount)
+			discountRowStr := padRight("DISCOUNT", catW+prodW) + padRight(discountStr, valW)
+			footerLines = append(footerLines,
+				lipgloss.NewStyle().Foreground(colYellow).Width(innerW).Render("  "+discountRowStr),
+			)
+			totalAmt := subtotalAmt - m.billingCurrentDiscount
+			totalCostStr := fmt.Sprintf("€%.2f", totalAmt)
+			totalRowStr := padRight("TOTAL", catW+prodW) + padRight(totalCostStr, valW)
+			footerLines = append(footerLines,
+				lipgloss.NewStyle().Foreground(colGreen).Bold(true).Width(innerW).Render("  "+totalRowStr),
+			)
+		} else {
+			totalCostStr := fmt.Sprintf("€%.2f", subtotalAmt)
+			totalRowStr := padRight("TOTAL", catW+prodW) + padRight(totalCostStr, valW)
+			footerLines = append(footerLines,
+				lipgloss.NewStyle().Foreground(colGreen).Bold(true).Width(innerW).Render("  "+totalRowStr),
+			)
+		}
 	}
 
 	content := lipgloss.JoinVertical(lipgloss.Left,
@@ -329,5 +414,9 @@ func (m rootModel) renderBillingDetail(w, h int) string {
 			strings.Repeat("─", innerW),
 		}, footerLines...)...,
 	)
-	return panelBox(m.billingPeriod, w, h, colGreen, content)
+	title := m.billingPeriod
+	if filteredActive {
+		title = m.billingPeriod + " · " + m.billingCategoryFilter
+	}
+	return panelBox(truncateToWidth(title, max(1, w-5)), w, h, colGreen, content)
 }

@@ -170,6 +170,9 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.billingProjectOverlay {
 		return m.handleBillingProjectOverlayKey(msg)
 	}
+	if m.billingCategoryOverlay {
+		return m.handleBillingCategoryOverlayKey(msg)
+	}
 	if m.billingExportOverlay {
 		return m.handleBillingExportOverlayKey(msg)
 	}
@@ -466,6 +469,8 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m.k8sCopyNodeIPKey()
 		} else if m.state == stateIAMBrowser && m.iamTab == iamTabAPIKeys && !m.iamFiltering {
 			return m.iamCopyAccessKey()
+		} else if m.state == stateDashboard && m.focus == focusContent && m.activeService == serviceBilling {
+			return m.billingCategoryKey()
 		}
 	case "u", "U":
 		if m.state == stateObjectBrowser && !m.loading && !m.showConfirm {

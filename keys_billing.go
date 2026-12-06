@@ -38,6 +38,41 @@ func (m rootModel) handleBillingProjectOverlayKey(msg tea.KeyPressMsg) (rootMode
 	return m, nil
 }
 
+// handleBillingCategoryOverlayKey handles the billing category picker overlay.
+// Unlike the project picker, the category filter is applied client-side (the
+// detail rows are already fetched), so selecting one only resets the cursor —
+// no refetch.
+func (m rootModel) handleBillingCategoryOverlayKey(msg tea.KeyPressMsg) (rootModel, tea.Cmd) {
+	total := len(m.billingCategories()) + 1 // 0=all, 1..n=category
+	switch msg.String() {
+	case "ctrl+c":
+		return m, tea.Quit
+	case "esc":
+		m.billingCategoryOverlay = false
+	case "up", "k":
+		if m.billingCategoryCursor > 0 {
+			m.billingCategoryCursor--
+		}
+	case "down", "j":
+		if m.billingCategoryCursor < total-1 {
+			m.billingCategoryCursor++
+		}
+	case "enter":
+		m.billingCategoryOverlay = false
+		cats := m.billingCategories()
+		newFilter := ""
+		if m.billingCategoryCursor > 0 && m.billingCategoryCursor <= len(cats) {
+			newFilter = cats[m.billingCategoryCursor-1]
+		}
+		if newFilter != m.billingCategoryFilter {
+			m.billingCategoryFilter = newFilter
+			m.billingCursor = 0
+			m.billingScrollY = 0
+		}
+	}
+	return m, nil
+}
+
 // handleBillingExportOverlayKey handles the CSV export date-range picker.
 func (m rootModel) handleBillingExportOverlayKey(msg tea.KeyPressMsg) (rootModel, tea.Cmd) {
 	switch msg.String() {
@@ -87,6 +122,22 @@ func (m rootModel) billingProjectKey() (rootModel, tea.Cmd) {
 	return m, nil
 }
 
+// billingCategoryKey opens the category picker (filter the detail table by
+// category). The cursor starts at the active filter ("All" = 0).
+func (m rootModel) billingCategoryKey() (rootModel, tea.Cmd) {
+	if m.state == stateDashboard && m.activeService == serviceBilling && !m.loading && !m.billingCategoryOverlay {
+		m.billingCategoryOverlay = true
+		m.billingCategoryCursor = 0
+		for i, c := range m.billingCategories() {
+			if c == m.billingCategoryFilter {
+				m.billingCategoryCursor = i + 1
+				break
+			}
+		}
+	}
+	return m, nil
+}
+
 // billingExportKey opens the date-range picker and exports to CSV on confirm.
 func (m rootModel) billingExportKey() (rootModel, tea.Cmd) {
 	if m.state == stateDashboard && m.activeService == serviceBilling && !m.loading && !m.billingExportOverlay {
@@ -131,7 +182,7 @@ func (m rootModel) billingDetailUp() (rootModel, tea.Cmd) {
 }
 
 func (m rootModel) billingDetailDown() (rootModel, tea.Cmd) {
-	if m.billingCursor < len(m.billingDetail)-1 {
+	if m.billingCursor < len(m.filteredBillingDetail())-1 {
 		m.billingCursor++
 	}
 	return m, nil

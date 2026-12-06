@@ -121,6 +121,7 @@ func (m rootModel) helpDashboard() (string, []helpRow) {
 		return title, []helpRow{
 			{"←/→", "Previous / next month"},
 			{"P", "Project picker"},
+			{"C", "Category picker"},
 			{"E", "Export date range to CSV"},
 		}
 	case serviceRegistry:

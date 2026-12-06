@@ -340,6 +340,13 @@ type rootModel struct {
 	billingProjectOverlay  bool    // project picker overlay visible
 	billingProjectCursor   int     // cursor inside the overlay list
 
+	// Billing category filter (C): "" = all categories, else only detail rows
+	// whose category matches. The full detail list is kept; filtering happens
+	// at render via filteredBillingDetail.
+	billingCategoryFilter  string
+	billingCategoryOverlay bool // category picker overlay visible
+	billingCategoryCursor  int  // cursor inside the category overlay list
+
 	// Clipboard feedback (OSC 52 copy via tea.SetClipboard)
 	clipboardNote string // "Copied → clipboard" flash shown in the top bar
 
