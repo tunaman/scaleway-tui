@@ -78,6 +78,7 @@ On first launch you will be presented with a profile picker. Select a profile an
 | `S` | Power off (with confirmation) |
 | `R` | Reboot (with confirmation) |
 | `C` | Copy the selected server's IP to the clipboard |
+| `T` | Cycle list sort: original → name → type → state → AZ (the sorted column gets a ▼) |
 | `F5` | Refresh |
 | `Esc` | Back / clear filter |
 
@@ -153,6 +154,7 @@ On first launch you will be presented with a profile picker. Select a profile an
 | `A` | Attach the selected (unattached) volume — pick a server in the same zone |
 | `X` | Detach the selected volume from its server (with confirmation) |
 | `D` | Delete the selected snapshot, or an unattached volume (with confirmation) |
+| `T` | Cycle the active tab's sort: original → name → size → type → state → server/base (sizes largest first; each tab keeps its own order) |
 | `F5` | Refresh |
 | `Esc` | Clear filter / back |
 

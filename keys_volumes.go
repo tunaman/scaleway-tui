@@ -60,6 +60,49 @@ func (m rootModel) volumesStartFilterKey() (rootModel, tea.Cmd) {
 	return m, nil
 }
 
+// Volume list sort orders, cycled by T (volumeSortKey) on the Volumes tab.
+const (
+	volSortNone = iota
+	volSortName
+	volSortSize
+	volSortType
+	volSortState
+	volSortServer
+	volSortCount
+)
+
+// Snapshot list sort orders, cycled by T (volumeSortKey) on the Snapshots tab.
+const (
+	volSnapSortNone = iota
+	volSnapSortName
+	volSnapSortSize
+	volSnapSortType
+	volSnapSortState
+	volSnapSortBase
+	volSnapSortCount
+)
+
+// volumeSortKey (T on the Volumes & Snapshots dashboard) cycles the sort
+// order of the ACTIVE tab: original → name → size → type → state → server
+// (Volumes) or base volume (Snapshots) → original. Sizes sort largest
+// first; the cursor returns to the top since the row under it changes.
+// Each tab keeps its own sort state.
+func (m rootModel) volumeSortKey() (rootModel, tea.Cmd) {
+	if m.volConfirmAction != volActionNone {
+		return m, nil
+	}
+	if m.volFocus == 0 {
+		m.volSort = (m.volSort + 1) % volSortCount
+		m.volCursor = 0
+		m.volScrollY = 0
+	} else {
+		m.volSnapSort = (m.volSnapSort + 1) % volSnapSortCount
+		m.volSnapCursor = 0
+		m.volSnapScrollY = 0
+	}
+	return m, nil
+}
+
 // volumesDetachKey opens the detach confirmation for the selected (attached) volume.
 func (m rootModel) volumesDetachKey() (rootModel, tea.Cmd) {
 	if v := m.selectedVolume(); v != nil && v.serverID != "" {

@@ -179,6 +179,7 @@ type rootModel struct {
 	instScrollY           int
 	instFilter            string
 	instFiltering         bool
+	instSort              int // instSortNone / Name / Type / State / AZ (T cycles)
 	instConfirmAction     int // instActionNone / PowerOn / PowerOff / Reboot
 	instConfirmServerID   string
 	instConfirmServerName string
@@ -304,6 +305,8 @@ type rootModel struct {
 	volSnapScrollY       int
 	volFilter            string
 	volFiltering         bool
+	volSort              int // volSortNone / Name / Size / Type / State / Server (T cycles, Volumes tab)
+	volSnapSort          int // volSnapSortNone / Name / Size / Type / State / Base (T cycles, Snapshots tab)
 	volConfirmAction     int // volActionNone / DeleteVolume / DeleteSnapshot / Attach / Detach
 	volConfirmID         string
 	volConfirmName       string

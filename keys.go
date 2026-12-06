@@ -511,6 +511,17 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	case "H":
 		return m.k8sAutohealingKey()
+	case "t", "T":
+		// Dashboard list sorting: T cycles the sort column (▼ in the
+		// header). Orders per list live in keys_instance.go / keys_volumes.go.
+		if m.state == stateDashboard && m.focus == focusContent && !m.loading {
+			switch m.activeService {
+			case serviceInstance:
+				return m.instanceSortKey()
+			case serviceVolumes:
+				return m.volumeSortKey()
+			}
+		}
 	case "x", "X":
 		// Volumes: detach the selected (attached) volume from its server.
 		if m.state == stateDashboard && m.activeService == serviceVolumes && m.volFocus == 0 &&

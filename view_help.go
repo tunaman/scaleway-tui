@@ -103,6 +103,7 @@ func (m rootModel) helpDashboard() (string, []helpRow) {
 			{"S", "Power off (with confirmation)"},
 			{"R", "Reboot (with confirmation)"},
 			{"C", "Copy selected server's IP"},
+			{"T", "Cycle list sort (name / type / state / AZ)"},
 		}
 	case serviceObjectStorage:
 		return title, []helpRow{
@@ -145,6 +146,7 @@ func (m rootModel) helpDashboard() (string, []helpRow) {
 			{"A", "Attach (pick a server in the zone)"},
 			{"X", "Detach (with confirmation)"},
 			{"D", "Delete (with confirmation)"},
+			{"T", "Cycle active tab's sort (name / size / type / state / server)"},
 		}
 	}
 	return title, nil
