@@ -381,6 +381,8 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.billingExportKey()
 	case "p", "P":
 		return m.billingProjectKey()
+	case "b", "B":
+		return m.billingToggleChartKey()
 	case "g", "G":
 		return m.regionKey()
 	case "?", "f1":

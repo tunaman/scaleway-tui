@@ -23,7 +23,7 @@ A keyboard-driven terminal UI for managing your [Scaleway](https://www.scaleway.
 - **Secrets Manager** — create secrets, list them, browse versions, view secret content, add new versions, and update version descriptions
 - **IAM browser** — read-only, organization-scoped view with tabs for Users, Applications, Groups, Policies, API keys, and Logs; filter within any tab
 - **Volumes & Snapshots** — list all volumes and snapshots across every zone of the region with type, size, state, and attached server; delete snapshots or unattached volumes, and attach/detach volumes to servers (with confirmation)
-- **Billing view** — browse monthly costs, filter by project, export date-range to CSV
+- **Billing view** — browse monthly costs, filter by project and category, toggle a 6-month trend vs a per-category breakdown with month-over-month deltas, and export date-range to CSV
 - **Copy to clipboard** — copy server/node IPs, registry pull commands, secret values, S3 object keys, and API keys straight to your system clipboard via OSC 52 (supported by iTerm2, macOS Terminal, Windows Terminal, kitty, alacritty, foot, and most modern terminals)
 - **Vim-style keyboard navigation** — `j/k`, `/` to filter, and single-key actions throughout
 - **In-TUI help overlay** — `?` / `F1` lists the keys for the current screen (Esc / `?` / `F1` closes)
@@ -131,6 +131,7 @@ The binary also accepts `-version` (print the version and exit) and `-h` / `-hel
 | Key | Action |
 | ----- | -------- |
 | `←` / `→` | Previous / next month |
+| `B` | Toggle the chart between 6-month trend and category breakdown |
 | `j` / `k` | Navigate detail rows |
 | `P` | Open project picker (filter by project or all) |
 | `C` | Open category picker (filter detail rows by category) |

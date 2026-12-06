@@ -347,6 +347,11 @@ type rootModel struct {
 	billingCategoryOverlay bool // category picker overlay visible
 	billingCategoryCursor  int  // cursor inside the category overlay list
 
+	// billingChartView selects the left billing panel: billingChartTrend (the
+	// 6-month total bar chart) or billingChartBreakdown (per-category shares +
+	// month-over-month deltas). Toggled with B.
+	billingChartView int
+
 	// Clipboard feedback (OSC 52 copy via tea.SetClipboard)
 	clipboardNote string // "Copied → clipboard" flash shown in the top bar
 

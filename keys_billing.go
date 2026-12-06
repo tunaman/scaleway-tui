@@ -10,6 +10,12 @@ import (
 // Key handling — Billing
 // ─────────────────────────────────────────────
 
+// Views for the left billing panel, toggled with B (billingToggleChartKey).
+const (
+	billingChartTrend = iota
+	billingChartBreakdown
+)
+
 // handleBillingProjectOverlayKey handles the billing project picker overlay.
 func (m rootModel) handleBillingProjectOverlayKey(msg tea.KeyPressMsg) (rootModel, tea.Cmd) {
 	total := len(m.projects) + 1 // 0=all, 1..n=project
@@ -134,6 +140,15 @@ func (m rootModel) billingCategoryKey() (rootModel, tea.Cmd) {
 				break
 			}
 		}
+	}
+	return m, nil
+}
+
+// billingToggleChartKey toggles the left billing panel between the 6-month
+// total trend and the category breakdown (B on the billing screen).
+func (m rootModel) billingToggleChartKey() (rootModel, tea.Cmd) {
+	if m.state == stateDashboard && m.activeService == serviceBilling {
+		m.billingChartView = (m.billingChartView + 1) % 2
 	}
 	return m, nil
 }
