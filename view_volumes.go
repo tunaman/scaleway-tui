@@ -236,9 +236,37 @@ func (m rootModel) renderVolumes(totalW, height int, borderColor color.Color) st
 		header = lipgloss.NewStyle().Foreground(colYellow).Render("/ "+m.volFilter) +
 			lipgloss.NewStyle().Foreground(colComment).Faint(true).Render("  Esc to clear")
 	default:
+		nameLabel, sizeLabel, typeLabel, stateLabel, lastLabel := "NAME", "SIZE", "TYPE", "STATE", lastHeader
+		if isVols {
+			switch m.volSort {
+			case volSortName:
+				nameLabel += "▼"
+			case volSortSize:
+				sizeLabel += "▼"
+			case volSortType:
+				typeLabel += "▼"
+			case volSortState:
+				stateLabel += "▼"
+			case volSortServer:
+				lastLabel += "▼"
+			}
+		} else {
+			switch m.volSnapSort {
+			case volSnapSortName:
+				nameLabel += "▼"
+			case volSnapSortSize:
+				sizeLabel += "▼"
+			case volSnapSortType:
+				typeLabel += "▼"
+			case volSnapSortState:
+				stateLabel += "▼"
+			case volSnapSortBase:
+				lastLabel += "▼"
+			}
+		}
 		header = "  " + lipgloss.NewStyle().Foreground(colComment).Bold(true).Render(
-			padRight("NAME", nameW)+padRight("SIZE", sizeW)+padRight("TYPE", typeW)+
-				padRight("STATE", stateW)+padRight(lastHeader, lastW),
+			padRight(nameLabel, nameW)+padRight(sizeLabel, sizeW)+padRight(typeLabel, typeW)+
+				padRight(stateLabel, stateW)+padRight(lastLabel, lastW),
 		)
 	}
 

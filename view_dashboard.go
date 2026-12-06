@@ -205,6 +205,7 @@ func (m rootModel) renderStatusBar() string {
 			hotkey("S", "Power off"),
 			hotkey("R", "Reboot"),
 			hotkey("C", "Copy IP"),
+			hotkey("T", "Sort"),
 			hotkey("F5", "Refresh"),
 			hotkey("Q", "Quit"),
 		)
@@ -239,6 +240,7 @@ func (m rootModel) renderStatusBar() string {
 			hotkey("A", "Attach"),
 			hotkey("X", "Detach"),
 			hotkey("D", "Delete"),
+			hotkey("T", "Sort"),
 			hotkey("F5", "Refresh"),
 			hotkey("Q", "Quit"),
 		)
@@ -751,8 +753,19 @@ func (m rootModel) renderServers(totalW, height int, borderColor color.Color) st
 		header = lipgloss.NewStyle().Foreground(colYellow).Render("/ "+m.instFilter) +
 			lipgloss.NewStyle().Foreground(colComment).Faint(true).Render("  Esc to clear")
 	default:
+		nameLabel, azLabel, typeLabel, stateLabel := "NAME", "AZ", "TYPE", "STATE"
+		switch m.instSort {
+		case instSortName:
+			nameLabel += "▼"
+		case instSortType:
+			typeLabel += "▼"
+		case instSortState:
+			stateLabel += "▼"
+		case instSortAZ:
+			azLabel += "▼"
+		}
 		header = "  " + lipgloss.NewStyle().Foreground(colComment).Bold(true).Render(
-			padRight("NAME", nameW)+padRight("AZ", azW)+padRight("TYPE", typeW)+padRight("IP", ipW)+padRight("STATE", stateW),
+			padRight(nameLabel, nameW)+padRight(azLabel, azW)+padRight(typeLabel, typeW)+padRight("IP", ipW)+padRight(stateLabel, stateW),
 		)
 	}
 

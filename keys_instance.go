@@ -96,6 +96,30 @@ func (m rootModel) instanceCopyIPKey() (rootModel, tea.Cmd) {
 	return m, nil
 }
 
+// Instance list sort orders, cycled by T (instanceSortKey).
+const (
+	instSortNone = iota
+	instSortName
+	instSortType
+	instSortState
+	instSortAZ
+	instSortCount
+)
+
+// instanceSortKey (T on the Instances dashboard) cycles the server list
+// order: original → name → type → state → AZ → original. The cursor returns
+// to the top since the row under it changes, and the newly selected
+// server's private IP is resolved lazily like on any cursor move.
+func (m rootModel) instanceSortKey() (rootModel, tea.Cmd) {
+	if m.instConfirmAction != instActionNone {
+		return m, nil
+	}
+	m.instSort = (m.instSort + 1) % instSortCount
+	m.instCursor = 0
+	m.instScrollY = 0
+	return m, m.selectedServerPrivateIPCmd()
+}
+
 // instanceListUp / instanceListDown move the server cursor and kick off
 // lazy IPAM private-IP resolution for the newly selected server.
 func (m rootModel) instanceListUp() (rootModel, tea.Cmd) {

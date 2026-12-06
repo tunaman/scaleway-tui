@@ -99,21 +99,66 @@ func (m rootModel) filteredBuckets() []bucket {
 	return out
 }
 
-func (m rootModel) filteredServers() []instanceServer {
-	if m.instFilter == "" {
-		return m.servers
-	}
-	needle := strings.ToLower(m.instFilter)
-	var out []instanceServer
-	for _, s := range m.servers {
-		if strings.Contains(strings.ToLower(s.name), needle) ||
-			strings.Contains(strings.ToLower(s.publicIP), needle) ||
-			strings.Contains(strings.ToLower(s.privateIP), needle) ||
-			strings.Contains(strings.ToLower(s.zone), needle) ||
-			strings.Contains(strings.ToLower(s.commercialType), needle) ||
-			strings.Contains(strings.ToLower(s.status), needle) {
-			out = append(out, s)
+// sortCopy returns rows sorted by cmp; the input slice is never reordered
+// (a copy is always allocated), mirroring filteredBuckets' sorted path.
+func sortCopy[T any](rows []T, cmp func(a, b T) int) []T {
+	out := slices.Clone(rows)
+	slices.SortStableFunc(out, cmp)
+	return out
+}
+
+// cmpStr compares two strings case-insensitively; the empty string sorts
+// last (unattached volumes, unresolved servers, …).
+func cmpStr(a, b string) int {
+	if a == "" {
+		if b == "" {
+			return 0
 		}
+		return 1
+	}
+	if b == "" {
+		return -1
+	}
+	return strings.Compare(strings.ToLower(a), strings.ToLower(b))
+}
+
+// cmpUintDesc orders unsigned values largest first (the bucket-sort
+// convention for size columns).
+func cmpUintDesc(a, b uint64) int {
+	switch {
+	case a > b:
+		return -1
+	case a < b:
+		return 1
+	}
+	return 0
+}
+
+func (m rootModel) filteredServers() []instanceServer {
+	out := m.servers
+	if m.instFilter != "" {
+		needle := strings.ToLower(m.instFilter)
+		out = nil
+		for _, s := range m.servers {
+			if strings.Contains(strings.ToLower(s.name), needle) ||
+				strings.Contains(strings.ToLower(s.publicIP), needle) ||
+				strings.Contains(strings.ToLower(s.privateIP), needle) ||
+				strings.Contains(strings.ToLower(s.zone), needle) ||
+				strings.Contains(strings.ToLower(s.commercialType), needle) ||
+				strings.Contains(strings.ToLower(s.status), needle) {
+				out = append(out, s)
+			}
+		}
+	}
+	switch m.instSort {
+	case instSortName:
+		return sortCopy(out, func(a, b instanceServer) int { return cmpStr(a.name, b.name) })
+	case instSortType:
+		return sortCopy(out, func(a, b instanceServer) int { return cmpStr(a.commercialType, b.commercialType) })
+	case instSortState:
+		return sortCopy(out, func(a, b instanceServer) int { return cmpStr(a.status, b.status) })
+	case instSortAZ:
+		return sortCopy(out, func(a, b instanceServer) int { return cmpStr(a.zone, b.zone) })
 	}
 	return out
 }
@@ -129,37 +174,72 @@ func (m rootModel) selectedServer() *instanceServer {
 }
 
 func (m rootModel) filteredVolumes() []volumeItem {
-	if m.volFilter == "" {
-		return m.volumes
-	}
-	needle := strings.ToLower(m.volFilter)
-	var out []volumeItem
-	for _, v := range m.volumes {
-		if strings.Contains(strings.ToLower(v.name), needle) ||
-			strings.Contains(strings.ToLower(v.volType), needle) ||
-			strings.Contains(strings.ToLower(v.state), needle) ||
-			strings.Contains(strings.ToLower(v.zone), needle) ||
-			strings.Contains(strings.ToLower(v.serverName), needle) {
-			out = append(out, v)
+	out := m.volumes
+	if m.volFilter != "" {
+		needle := strings.ToLower(m.volFilter)
+		out = nil
+		for _, v := range m.volumes {
+			if strings.Contains(strings.ToLower(v.name), needle) ||
+				strings.Contains(strings.ToLower(v.volType), needle) ||
+				strings.Contains(strings.ToLower(v.state), needle) ||
+				strings.Contains(strings.ToLower(v.zone), needle) ||
+				strings.Contains(strings.ToLower(v.serverName), needle) {
+				out = append(out, v)
+			}
 		}
+	}
+	switch m.volSort {
+	case volSortName:
+		// Sort by the displayed (CSI-prefix-stripped) name, as rendered.
+		return sortCopy(out, func(a, b volumeItem) int {
+			return cmpStr(volumeDisplayName(a.name), volumeDisplayName(b.name))
+		})
+	case volSortSize:
+		return sortCopy(out, func(a, b volumeItem) int { return cmpUintDesc(a.size, b.size) })
+	case volSortType:
+		return sortCopy(out, func(a, b volumeItem) int { return cmpStr(a.volType, b.volType) })
+	case volSortState:
+		return sortCopy(out, func(a, b volumeItem) int { return cmpStr(a.state, b.state) })
+	case volSortServer:
+		// Resolve through volumeServerName so block volumes (server name
+		// only known via References) sort like the SERVER column shows.
+		return sortCopy(out, func(a, b volumeItem) int {
+			return cmpStr(m.volumeServerName(a), m.volumeServerName(b))
+		})
 	}
 	return out
 }
 
 func (m rootModel) filteredSnapshots() []snapshotItem {
-	if m.volFilter == "" {
-		return m.snapshots
-	}
-	needle := strings.ToLower(m.volFilter)
-	var out []snapshotItem
-	for _, s := range m.snapshots {
-		if strings.Contains(strings.ToLower(s.name), needle) ||
-			strings.Contains(strings.ToLower(s.volType), needle) ||
-			strings.Contains(strings.ToLower(s.state), needle) ||
-			strings.Contains(strings.ToLower(s.zone), needle) ||
-			strings.Contains(strings.ToLower(s.baseVolume), needle) {
-			out = append(out, s)
+	out := m.snapshots
+	if m.volFilter != "" {
+		needle := strings.ToLower(m.volFilter)
+		out = nil
+		for _, s := range m.snapshots {
+			if strings.Contains(strings.ToLower(s.name), needle) ||
+				strings.Contains(strings.ToLower(s.volType), needle) ||
+				strings.Contains(strings.ToLower(s.state), needle) ||
+				strings.Contains(strings.ToLower(s.zone), needle) ||
+				strings.Contains(strings.ToLower(s.baseVolume), needle) {
+				out = append(out, s)
+			}
 		}
+	}
+	switch m.volSnapSort {
+	case volSnapSortName:
+		return sortCopy(out, func(a, b snapshotItem) int {
+			return cmpStr(volumeDisplayName(a.name), volumeDisplayName(b.name))
+		})
+	case volSnapSortSize:
+		return sortCopy(out, func(a, b snapshotItem) int { return cmpUintDesc(a.size, b.size) })
+	case volSnapSortType:
+		return sortCopy(out, func(a, b snapshotItem) int { return cmpStr(a.volType, b.volType) })
+	case volSnapSortState:
+		return sortCopy(out, func(a, b snapshotItem) int { return cmpStr(a.state, b.state) })
+	case volSnapSortBase:
+		return sortCopy(out, func(a, b snapshotItem) int {
+			return cmpStr(volumeDisplayName(a.baseVolume), volumeDisplayName(b.baseVolume))
+		})
 	}
 	return out
 }
