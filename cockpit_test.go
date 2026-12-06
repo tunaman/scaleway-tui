@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	cockpit "github.com/scaleway/scaleway-sdk-go/api/cockpit/v1"
 	"github.com/scaleway/scaleway-sdk-go/scw"
 )
 
@@ -172,5 +173,103 @@ func TestApplyCockpitSizesPersistsToken(t *testing.T) {
 	}
 	if cfg.ActiveProfile != "p" || cfg.ActiveRegion != "nl-ams" {
 		t.Errorf("saving the token clobbered other settings: %+v", cfg)
+	}
+}
+
+func TestApplyCockpitSizesPersistsTokenWhenStale(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	// The region switched while the fetch was in flight: the sizes must be
+	// dropped, but the one-time token secret still has to be stored (under
+	// the message's own project/region), or the token is orphaned forever.
+	m := cockpitTestModel()
+	m, cmd := m.applyCockpitSizes(cockpitSizesMsg{
+		projectID: "proj",
+		region:    scw.RegionFrPar,
+		newToken:  "tok-fr",
+	})
+	if cmd != nil {
+		t.Error("a stale result must not start any command")
+	}
+	if m.cockpitState != cockpitPending {
+		t.Error("a stale result must not change the model state")
+	}
+	cfg := loadTUIConfig()
+	if got := cfg.CockpitTokens[cockpitTokenKey("proj", scw.RegionFrPar)]; got != "tok-fr" {
+		t.Errorf("stored token = %q, want tok-fr under the message's project/region", got)
+	}
+}
+
+// fakeCockpitAPI serves the Cockpit token endpoints. The first CreateToken
+// call answers with the given status; later ones succeed. It records which
+// token IDs were deleted.
+func fakeCockpitAPI(t *testing.T, firstCreateStatus int) (*httptest.Server, *[]string) {
+	t.Helper()
+	var creates int
+	var deleted []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The SDK only decodes application/json responses (and errors on
+		// anything else), so set the header like the real API does.
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method {
+		case http.MethodPost: // CreateToken
+			creates++
+			if creates == 1 {
+				w.WriteHeader(firstCreateStatus)
+				_, _ = w.Write([]byte(`{"message":"resource token: resource already exists"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"id":"tok-new","secret_key":"fresh-secret"}`))
+		case http.MethodGet: // ListTokens
+			_, _ = w.Write([]byte(`{"total_count":2,"tokens":[
+				{"id":"tok-unrelated","name":"my-own-token"},
+				{"id":"tok-stale","name":"` + cockpitTokenName + `"}]}`))
+		case http.MethodDelete: // DeleteToken
+			deleted = append(deleted, r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:])
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &deleted
+}
+
+func cockpitTestAPI(t *testing.T, srvURL string) *cockpit.RegionalAPI {
+	t.Helper()
+	client, err := scw.NewClient(scw.WithAPIURL(srvURL), scw.WithAuth("SCW1234567890ABCDEFG", "12345678-1234-1234-1234-123456789abc"))
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	return cockpit.NewRegionalAPI(client)
+}
+
+func TestCreateCockpitTokenRecoversFromConflict(t *testing.T) {
+	// An orphaned token with the same name makes CreateToken fail with 409;
+	// the stale token must be deleted and creation retried once.
+	srv, deleted := fakeCockpitAPI(t, http.StatusConflict)
+
+	secret, err := createCockpitToken(cockpitTestAPI(t, srv.URL), "proj", scw.RegionNlAms)
+	if err != nil {
+		t.Fatalf("createCockpitToken: %v", err)
+	}
+	if secret != "fresh-secret" {
+		t.Errorf("secret = %q, want fresh-secret", secret)
+	}
+	if len(*deleted) != 1 || (*deleted)[0] != "tok-stale" {
+		t.Errorf("deleted = %v, want [tok-stale] (the scw-tui token only)", *deleted)
+	}
+}
+
+func TestCreateCockpitTokenNonConflictError(t *testing.T) {
+	// A non-409 failure must pass through untouched — no list/delete retry.
+	srv, deleted := fakeCockpitAPI(t, http.StatusForbidden)
+
+	_, err := createCockpitToken(cockpitTestAPI(t, srv.URL), "proj", scw.RegionNlAms)
+	if err == nil || !strings.Contains(err.Error(), "403") {
+		t.Fatalf("err = %v, want the 403 error", err)
+	}
+	if len(*deleted) != 0 {
+		t.Errorf("deleted = %v, want nothing on a non-conflict error", *deleted)
 	}
 }

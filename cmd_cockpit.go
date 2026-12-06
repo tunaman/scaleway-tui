@@ -73,22 +73,32 @@ func cockpitTokenKey(projectID string, region scw.Region) string {
 	return projectID + "/" + string(region)
 }
 
+// persistCockpitToken stores a freshly created Cockpit token secret under its
+// project/region key. The API returns the secret only once, so it is saved as
+// soon as it exists — no later, or the token is orphaned and unusable.
+func persistCockpitToken(projectID string, region scw.Region, token string) {
+	if token == "" {
+		return
+	}
+	key := cockpitTokenKey(projectID, region)
+	updateTUIConfig(func(c *tuiConfig) {
+		if c.CockpitTokens == nil {
+			c.CockpitTokens = map[string]string{}
+		}
+		c.CockpitTokens[key] = token
+	})
+}
+
 // applyCockpitSizes handles cockpitSizesMsg: it persists a new token, fills
 // in approximate sizes (never overwriting an exact count) and then lets
 // maybeCalculateSize fall back to an exact count for the selected bucket
 // when Cockpit had nothing for it.
 func (m rootModel) applyCockpitSizes(msg cockpitSizesMsg) (rootModel, tea.Cmd) {
+	// The token secret is returned by the API only once: persist it even when
+	// the rest of the result is stale, or the token is orphaned server-side.
+	persistCockpitToken(msg.projectID, msg.region, msg.newToken)
 	if msg.projectID != m.projectID || msg.region != m.region() {
 		return m, nil // stale: the region or profile changed meanwhile
-	}
-	if msg.newToken != "" {
-		key := cockpitTokenKey(msg.projectID, msg.region)
-		updateTUIConfig(func(c *tuiConfig) {
-			if c.CockpitTokens == nil {
-				c.CockpitTokens = map[string]string{}
-			}
-			c.CockpitTokens[key] = msg.newToken
-		})
 	}
 	m.cockpitState = cockpitDone
 	m.cockpitErr = msg.err
@@ -179,7 +189,28 @@ func cockpitMetricsURL(api *cockpit.RegionalAPI, projectID string, region scw.Re
 }
 
 // createCockpitToken creates a read-only metrics token and returns its secret.
+// The secret is returned only once, so a token whose secret was lost (an
+// earlier run created one but never stored it — quit or region switch while
+// the fetch was in flight) can never be reused: creation then fails with 409
+// because the name is taken. Recover by deleting the stale token(s) and
+// retrying once, so the flow self-heals instead of failing forever.
 func createCockpitToken(api *cockpit.RegionalAPI, projectID string, region scw.Region) (string, error) {
+	secret, err := createCockpitTokenOnce(api, projectID, region)
+	if err == nil {
+		return secret, nil
+	}
+	var respErr *scw.ResponseError
+	if !errors.As(err, &respErr) || respErr.StatusCode != http.StatusConflict {
+		return "", err
+	}
+	if derr := deleteCockpitTokens(api, projectID, region); derr != nil {
+		return "", err // cleanup failed; keep the original (more specific) error
+	}
+	return createCockpitTokenOnce(api, projectID, region)
+}
+
+// createCockpitTokenOnce performs a single CreateToken call.
+func createCockpitTokenOnce(api *cockpit.RegionalAPI, projectID string, region scw.Region) (string, error) {
 	tok, err := api.CreateToken(&cockpit.RegionalAPICreateTokenRequest{
 		Region:      region,
 		ProjectID:   projectID,
@@ -193,6 +224,30 @@ func createCockpitToken(api *cockpit.RegionalAPI, projectID string, region scw.R
 		return "", errors.New("create cockpit token: no secret key returned")
 	}
 	return *tok.SecretKey, nil
+}
+
+// deleteCockpitTokens deletes every token named cockpitTokenName from the
+// project: tokens whose secret was never stored and are therefore unusable.
+func deleteCockpitTokens(api *cockpit.RegionalAPI, projectID string, region scw.Region) error {
+	resp, err := api.ListTokens(&cockpit.RegionalAPIListTokensRequest{
+		Region:    region,
+		ProjectID: projectID,
+	})
+	if err != nil {
+		return fmt.Errorf("list cockpit tokens: %w", err)
+	}
+	for _, tok := range resp.Tokens {
+		if tok.Name != cockpitTokenName {
+			continue
+		}
+		if err := api.DeleteToken(&cockpit.RegionalAPIDeleteTokenRequest{
+			Region:  region,
+			TokenID: tok.ID,
+		}); err != nil {
+			return fmt.Errorf("delete cockpit token %s: %w", tok.ID, err)
+		}
+	}
+	return nil
 }
 
 // queryBucketUsage runs the size and object-count queries and merges them per
