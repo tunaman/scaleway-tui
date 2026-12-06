@@ -52,6 +52,8 @@ The binary is placed at `bin/scw-tui`.
 
 On first launch you will be presented with a profile picker. Select a profile and press `Enter` to connect.
 
+The binary also accepts `-version` (print the version and exit) and `-h` / `-help` (show usage).
+
 ### Keyboard shortcuts
 
 #### Global
