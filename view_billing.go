@@ -357,11 +357,17 @@ func (m rootModel) renderBillingCategoryBreakdown(w, h int) string {
 		if total > 0 {
 			share = amt / total * 100
 		}
+		// Bar length clamped to [1, barAreaW] for positive amounts. Negative
+		// consumption (credits/refunds) must not feed a negative count to
+		// strings.Repeat (which panics); those get an empty bar.
 		barLen := 0
-		if maxAmt > 0 {
+		if maxAmt > 0 && amt > 0 {
 			barLen = int(amt / maxAmt * float64(barAreaW))
-			if barLen < 1 && amt > 0 {
+			if barLen < 1 {
 				barLen = 1
+			}
+			if barLen > barAreaW {
+				barLen = barAreaW
 			}
 		}
 		bar := lipgloss.NewStyle().Foreground(colPurple).Render(strings.Repeat("█", barLen)) +

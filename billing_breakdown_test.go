@@ -73,6 +73,27 @@ func TestRenderBillingCategoryBreakdownNoData(t *testing.T) {
 	}
 }
 
+// TestRenderBillingCategoryBreakdownNegativeAmount is a regression test: a
+// credit/refund arrives as a negative consumption value, which used to feed a
+// negative count to strings.Repeat and panic the whole program. It must render
+// with an empty bar instead.
+func TestRenderBillingCategoryBreakdownNegativeAmount(t *testing.T) {
+	m := rootModel{
+		width: 160, height: 45,
+		state:         stateDashboard,
+		focus:         focusContent,
+		activeService: serviceBilling,
+		billingPeriod: "2026-11",
+		billingMonths: []billingMonth{
+			{period: "2026-11", byCategory: map[string]float64{"Compute": 47.5, "Credit": -5.0}},
+		},
+	}
+	out := m.renderBillingCategoryBreakdown(80, 20)
+	if !strings.Contains(out, "Compute") || !strings.Contains(out, "Credit") {
+		t.Error("breakdown missing a category with a negative amount")
+	}
+}
+
 func TestRenderBillingContentDispatch(t *testing.T) {
 	m := rootModel{
 		width: 160, height: 45,
