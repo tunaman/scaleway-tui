@@ -69,6 +69,9 @@ func (m rootModel) drawDashboard() string {
 	if m.billingProjectOverlay {
 		return m.renderBillingProjectOverlay()
 	}
+	if m.billingCategoryOverlay {
+		return m.renderBillingCategoryOverlay()
+	}
 	if m.billingExportOverlay {
 		return m.renderBillingExportOverlay()
 	}

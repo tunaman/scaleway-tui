@@ -141,6 +141,24 @@ func padRight(s string, n int) string {
 	return string(runes[:cut]) + "…"
 }
 
+// truncateToWidth shortens s to at most w visible columns (rune-safe),
+// appending an ellipsis when it had to cut. Strings already within w are
+// returned unchanged; unlike padRight it never pads.
+func truncateToWidth(s string, w int) string {
+	if w <= 0 {
+		return ""
+	}
+	if lipgloss.Width(s) <= w {
+		return s
+	}
+	runes := []rune(s)
+	cut := w - 1
+	if cut < 0 {
+		cut = 0
+	}
+	return string(runes[:cut]) + "…"
+}
+
 // fmtDate renders a date as "2 Jan 2006", or "—" for the zero time.
 func fmtDate(t time.Time) string {
 	if t.IsZero() {

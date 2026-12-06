@@ -393,6 +393,41 @@ func (m rootModel) filteredIAMLogs() []iamLog {
 	return out
 }
 
+// ─────────────────────────────────────────────
+// Billing filter helpers
+// ─────────────────────────────────────────────
+
+// filteredBillingDetail returns the current period's detail rows, narrowed to
+// m.billingCategoryFilter when one is set. Unfiltered it returns m.billingDetail
+// without allocating; a category filter always copies.
+func (m rootModel) filteredBillingDetail() []billingConsumptionRow {
+	if m.billingCategoryFilter == "" {
+		return m.billingDetail
+	}
+	var out []billingConsumptionRow
+	for _, r := range m.billingDetail {
+		if r.category == m.billingCategoryFilter {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// billingCategories returns the distinct categories present in the current
+// detail list, sorted alphabetically — the category picker's entries.
+func (m rootModel) billingCategories() []string {
+	seen := make(map[string]bool, len(m.billingDetail))
+	cats := make([]string, 0, len(m.billingDetail))
+	for _, r := range m.billingDetail {
+		if !seen[r.category] {
+			seen[r.category] = true
+			cats = append(cats, r.category)
+		}
+	}
+	slices.Sort(cats)
+	return cats
+}
+
 // maybeCalculateSize runs the selection side effects for the highlighted
 // bucket: its 30-day Cockpit trend (when not cached) and, when no size is
 // known yet, the exact recursive size count.

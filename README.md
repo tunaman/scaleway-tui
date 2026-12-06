@@ -133,6 +133,7 @@ The binary also accepts `-version` (print the version and exit) and `-h` / `-hel
 | `←` / `→` | Previous / next month |
 | `j` / `k` | Navigate detail rows |
 | `P` | Open project picker (filter by project or all) |
+| `C` | Open category picker (filter detail rows by category) |
 | `E` | Open date-range picker and export to CSV |
 | `F5` | Refresh |
 
