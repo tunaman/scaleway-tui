@@ -52,6 +52,20 @@ func (m rootModel) renderInputOverlay(base string) string {
 		title = "  NEW SECRET"
 		subtitle = "  Enter a name for the new secret."
 		placeholder = "my-secret-name"
+	case inputModeK8sScale:
+		title = "  SCALE POOL"
+		subtitle = "  Enter the new node count."
+		placeholder = "3"
+		if len(m.k8sBrowserNodePools) > 0 && m.k8sBrowserPoolCursor < len(m.k8sBrowserNodePools) {
+			p := m.k8sBrowserNodePools[m.k8sBrowserPoolCursor]
+			if p.autoscaling {
+				title = "  SCALE POOL — AUTOSCALING"
+				subtitle = fmt.Sprintf("  %s: new min-max range (current %d-%d).", p.name, p.minSize, p.maxSize)
+				placeholder = "2-6"
+			} else {
+				subtitle = fmt.Sprintf("  %s: desired node count (current %d).", p.name, p.size)
+			}
+		}
 	}
 
 	titleRendered := lipgloss.NewStyle().Foreground(colGreen).Bold(true).Render(title)

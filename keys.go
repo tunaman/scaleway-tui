@@ -41,7 +41,7 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 		case "enter":
 			val := strings.TrimSpace(m.input.value)
-			if val == "" && m.input.mode != inputModeSecretUpdateDesc {
+			if val == "" && m.input.mode != inputModeSecretUpdateDesc && m.input.mode != inputModeK8sScale {
 				m.input.errStr = "Name cannot be empty."
 				return m, nil
 			}
@@ -90,6 +90,8 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				m.download.active = true
 				m.download.fileTotal = len(targets)
 				return m, m.downloadFiles(m.browserBucket, m.browserPrefix, targets, val)
+			case inputModeK8sScale:
+				return m.k8sScaleInputSubmit(val)
 			}
 
 		case "backspace", "ctrl+h":
@@ -504,6 +506,11 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if m.state == stateDashboard && m.activeService == serviceObjectStorage && m.focus == focusContent && !m.loading {
 			return m.bucketExactSizeKey()
 		}
+		if m.state == stateK8sBrowser && m.k8sBrowserFocus == 0 && !m.loading && !m.k8sConfirmReboot && !m.k8sConfirmReplace {
+			return m.k8sScalePoolKey()
+		}
+	case "H":
+		return m.k8sAutohealingKey()
 	case "x", "X":
 		// Volumes: detach the selected (attached) volume from its server.
 		if m.state == stateDashboard && m.activeService == serviceVolumes && m.volFocus == 0 &&
