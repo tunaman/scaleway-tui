@@ -218,6 +218,7 @@ func (m rootModel) renderStatusBar() string {
 			hotkey("↑↓", "Navigate"),
 			hotkey("Tab", "Focus"),
 			hotkey("P", "Project"),
+			hotkey("C", "Category"),
 			hotkey("E", "Export CSV"),
 			hotkey("F5", "Refresh"),
 			hotkey("Q", "Quit"),
