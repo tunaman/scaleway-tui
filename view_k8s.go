@@ -78,6 +78,9 @@ func (m rootModel) drawK8sBrowser() string {
 		lipgloss.JoinVertical(lipgloss.Left, topBar, content, statusBar),
 	)
 
+	if m.input.active {
+		return m.renderInputOverlay(base)
+	}
 	if m.k8sConfirmReboot {
 		return m.renderK8sRebootConfirm(base)
 	}
