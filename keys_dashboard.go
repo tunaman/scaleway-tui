@@ -60,6 +60,8 @@ func (m rootModel) dropdownDown() (rootModel, tea.Cmd) {
 // cursor movement and Enter to the active service's list.
 func (m rootModel) dashboardContentUp() (rootModel, tea.Cmd) {
 	switch m.activeService {
+	case serviceHome:
+		return m.homeCardMove(-1)
 	case serviceInstance:
 		return m.instanceListUp()
 	case serviceObjectStorage:
@@ -78,6 +80,8 @@ func (m rootModel) dashboardContentUp() (rootModel, tea.Cmd) {
 
 func (m rootModel) dashboardContentDown() (rootModel, tea.Cmd) {
 	switch m.activeService {
+	case serviceHome:
+		return m.homeCardMove(1)
 	case serviceInstance:
 		return m.instanceListDown()
 	case serviceObjectStorage:
@@ -96,6 +100,8 @@ func (m rootModel) dashboardContentDown() (rootModel, tea.Cmd) {
 
 func (m rootModel) dashboardContentEnter() (rootModel, tea.Cmd) {
 	switch m.activeService {
+	case serviceHome:
+		return m.homeEnterKey()
 	case serviceObjectStorage:
 		return m.bucketEnterKey()
 	case serviceK8s:

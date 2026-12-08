@@ -375,6 +375,10 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if m.state == stateDashboard && m.activeService == serviceVolumes {
 				return m, tea.Batch(m.spin.Tick, m.fetchVolumes())
 			}
+			if m.state == stateDashboard && m.activeService == serviceHome {
+				// Home refreshes the dashboard lists and the billing card.
+				return m, tea.Batch(m.spin.Tick, m.fetchData(), m.fetchHomeBilling())
+			}
 			return m, tea.Batch(m.spin.Tick, m.fetchData())
 		}
 	case "e", "E":
@@ -562,6 +566,9 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if m.state == stateIAMBrowser && !m.loading {
 			return m.iamTabPrevKey()
 		}
+		if m.state == stateDashboard && m.activeService == serviceHome && m.focus == focusContent {
+			return m.homeCardMove(-1)
+		}
 		if m.state == stateProfilePicker && !m.loading {
 			return m.pickerPrevAction()
 		} else if m.state == stateDashboard && m.focus == focusContent && m.activeService == serviceObjectStorage {
@@ -577,6 +584,9 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "right", "l":
 		if m.state == stateIAMBrowser && !m.loading {
 			return m.iamTabNextKey()
+		}
+		if m.state == stateDashboard && m.activeService == serviceHome && m.focus == focusContent {
+			return m.homeCardMove(1)
 		}
 		if m.state == stateProfilePicker && !m.loading {
 			return m.pickerNextAction()

@@ -26,9 +26,10 @@ func (m rootModel) drawDashboard() string {
 		)
 	}
 
-	// Only show full-screen loading for non-billing services; billing shows
-	// its own spinner inside the content panel so the nav stays visible.
-	if m.loading && m.activeService != serviceBilling {
+	// Only show full-screen loading for services without their own placeholder
+	// UI; billing shows its own spinner and home shows placeholder cards, so
+	// both keep the nav visible while syncing.
+	if m.loading && m.activeService != serviceBilling && m.activeService != serviceHome {
 		inner := lipgloss.Place(
 			m.width-4, m.height-topBarHeight-statusBarHeight-4,
 			lipgloss.Center, lipgloss.Center,
@@ -100,7 +101,7 @@ func (m rootModel) renderTopBar() string {
 	// ── Left: breadcrumb ──
 	crumbs := []string{pill(m.project, colGreen)}
 
-	serviceNames := []string{"Instances", "Object Storage", "K8s Clusters", "Billing", "Container Registry", "Secrets Manager", "IAM", "Volumes & Snapshots"}
+	serviceNames := []string{"Home", "Instances", "Object Storage", "K8s Clusters", "Billing", "Container Registry", "Secrets Manager", "IAM", "Volumes & Snapshots"}
 	switch m.state {
 	case stateObjectBrowser:
 		crumbs = append(crumbs, sep, pill("Object Storage", colBlue))
@@ -199,6 +200,14 @@ func (m rootModel) renderStatusBar() string {
 	}
 	var keys string
 	switch {
+	case m.activeService == serviceHome && m.state == stateDashboard:
+		keys = lipgloss.JoinHorizontal(lipgloss.Top,
+			hotkey("↑↓←→", "Cards"),
+			hotkey("Enter", "Open service"),
+			hotkey("Tab", "Focus"),
+			hotkey("F5", "Refresh"),
+			hotkey("Q", "Quit"),
+		)
 	case m.activeService == serviceInstance && m.state == stateDashboard:
 		keys = lipgloss.JoinHorizontal(lipgloss.Top,
 			hotkey("↑↓", "Navigate"),
@@ -291,6 +300,7 @@ func (m rootModel) renderStatusBar() string {
 
 func (m rootModel) renderNav(height int) string {
 	services := []struct{ label string }{
+		{"Home"},
 		{"Instances"},
 		{"Object Storage"},
 		{"K8s Clusters"},
@@ -336,6 +346,8 @@ func (m rootModel) renderContent(height int) string {
 		focusColor = colBlue
 	}
 	switch m.activeService {
+	case serviceHome:
+		return m.renderHome(contentW, height, focusColor)
 	case serviceInstance:
 		return m.renderServers(contentW, height, focusColor)
 	case serviceObjectStorage:

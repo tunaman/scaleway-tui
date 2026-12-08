@@ -90,12 +90,17 @@ func (m rootModel) helpContent() (title string, rows []helpRow, hint string) {
 
 // helpDashboard returns the title and service-specific rows for the dashboard.
 func (m rootModel) helpDashboard() (string, []helpRow) {
-	serviceNames := []string{"Instances", "Object Storage", "K8s Clusters", "Billing", "Container Registry", "Secrets Manager", "IAM", "Volumes & Snapshots"}
+	serviceNames := []string{"Home", "Instances", "Object Storage", "K8s Clusters", "Billing", "Container Registry", "Secrets Manager", "IAM", "Volumes & Snapshots"}
 	title := "HELP"
 	if m.activeService < len(serviceNames) {
 		title = strings.ToUpper(serviceNames[m.activeService]) + " — DASHBOARD"
 	}
 	switch m.activeService {
+	case serviceHome:
+		return title, []helpRow{
+			{"↑↓ / ←→", "Move the card cursor"},
+			{"Enter", "Jump to the focused card's service"},
+		}
 	case serviceInstance:
 		return title, []helpRow{
 			{"/", "Filter servers"},

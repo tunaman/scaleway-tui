@@ -98,6 +98,7 @@ func (m *rootModel) resetRegionScopedState() {
 	m.volFetchErr = nil
 	m.privateIPs = nil
 	m.privateIPLoadingID = ""
+	m.dataReady = false // Home cards go back to placeholders until the refetch lands
 
 	// Dashboard cursors / filters.
 	m.bucketCursor = 0
