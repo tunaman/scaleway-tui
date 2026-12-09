@@ -502,6 +502,17 @@ type billingOverviewMsg struct {
 	detailDiscount float64                 // discount for the detail period (0 when project-filtered)
 }
 
+// homeBillingMsg carries the current/previous month consumption totals for
+// the Home overview's billing card. Unlike billingOverviewMsg it never
+// arrives as an errMsg: a billing failure (restricted permissions, API down)
+// is reported in the message via ok=false so the rest of the dashboard keeps
+// working.
+type homeBillingMsg struct {
+	current float64 // this month's total excl. tax (EUR), partial month included
+	prev    float64 // last month's total excl. tax (EUR)
+	ok      bool    // false when the billing API could not be reached
+}
+
 // billingExportDoneMsg is sent when CSV export completes.
 type billingExportDoneMsg struct{ path string }
 

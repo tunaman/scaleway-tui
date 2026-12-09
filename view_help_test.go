@@ -58,6 +58,7 @@ func TestHelpContentDashboard(t *testing.T) {
 		service int
 		title   string
 	}{
+		{serviceHome, "HOME — DASHBOARD"},
 		{serviceInstance, "INSTANCES — DASHBOARD"},
 		{serviceObjectStorage, "OBJECT STORAGE — DASHBOARD"},
 		{serviceK8s, "K8S CLUSTERS — DASHBOARD"},
@@ -119,6 +120,7 @@ func TestHelpContentBrowsers(t *testing.T) {
 func TestRenderHelp(t *testing.T) {
 	screens := []rootModel{
 		{state: stateProfilePicker, width: 100, height: 40},
+		{state: stateDashboard, activeService: serviceHome, width: 100, height: 40},
 		{state: stateDashboard, activeService: serviceInstance, width: 100, height: 40},
 		{state: stateDashboard, activeService: serviceObjectStorage, width: 100, height: 40},
 		{state: stateObjectBrowser, width: 100, height: 40},

@@ -16,6 +16,7 @@ A keyboard-driven terminal UI for managing your [Scaleway](https://www.scaleway.
 
 - **Multi-profile support** — pick any profile from your existing `~/.config/scw/config.yaml`
 - **In-TUI region switcher** — switch the active region with `g` (picker with the SDK-known regions); region-scoped services reset and refetch, the choice persists to `~/.config/scw-tui/config.json`
+- **Home overview** — the landing screen: stat cards for instances, object storage (buckets), volumes, snapshots, Kubernetes, billing (month-to-date with a month-over-month delta), registry, and secrets, plus a "needs attention" panel that flags stopped/errored servers, volumes in an error state, and clusters that are not ready; `Enter` on a card jumps straight to that service (the snapshots card opens the Snapshots tab)
 - **Instances browser** — list all servers across every zone of the region with type, IP, and state; power on, power off, and reboot (with confirmation); detail pane with volumes and IPs (private IPs of routed-IP servers are resolved live via the IPAM API)
 - **Object Storage browser** — navigate buckets and folders; the bucket list shows Cockpit-approximate sizes and 30-day growth (with `S` for an exact count), and the info pane shows a 30-day size sparkline and change; upload, download one or more selected files to a local directory, create folders/buckets, and delete objects
 - **Kubernetes cluster browser** — list Kapsule clusters, browse node pools (autoscaling, node type, zone, volume), scale pools (node count or autoscaling range), toggle autohealing, view nodes with status, reboot/replace nodes, and download the cluster kubeconfig to `~/.kube/scw-<cluster>.yaml`
@@ -50,7 +51,7 @@ The binary is placed at `bin/scw-tui`.
 ./bin/scw-tui
 ```
 
-On first launch you will be presented with a profile picker. Select a profile and press `Enter` to connect.
+On first launch you will be presented with a profile picker. Select a profile and press `Enter` to connect. You then land on the **Home** overview, which summarises your resources while the first fetch completes; press `Enter` on any card to jump to that service.
 
 The binary also accepts `-version` (print the version and exit) and `-h` / `-help` (show usage).
 
@@ -69,6 +70,15 @@ The binary also accepts `-version` (print the version and exit) and `-h` / `-hel
 | `F5` | Refresh |
 | `Esc` | Back / cancel / clear filter |
 | `q` | Quit |
+
+#### Home
+
+| Key | Action |
+| ----- | -------- |
+| `j` / `k` / `←` / `→` | Move the card cursor |
+| `Enter` | Jump to the focused card's service |
+| `Tab` | Toggle nav / content focus |
+| `F5` | Refresh |
 
 #### Instances
 

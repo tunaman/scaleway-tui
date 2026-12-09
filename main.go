@@ -42,7 +42,8 @@ const (
 )
 
 const (
-	serviceInstance = iota
+	serviceHome = iota
+	serviceInstance
 	serviceObjectStorage
 	serviceK8s
 	serviceBilling
@@ -176,6 +177,16 @@ type rootModel struct {
 	projects           []projectItem
 	registryNamespaces []registryNamespace
 	servers            []instanceServer
+
+	// Home overview (landing pane) state. dataReady is true once the initial
+	// fetchData has landed; until then the cards show placeholders instead of
+	// misleading zeros. homeBilling* come from the org-scoped homeBillingMsg.
+	dataReady          bool
+	homeCardCursor     int
+	homeBillingCurrent float64
+	homeBillingPrev    float64
+	homeBillingLoaded  bool
+	homeBillingOK      bool
 
 	// Instances (dashboard) state
 	instCursor            int
@@ -400,7 +411,8 @@ func (m rootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.organizationID = msg.defaultOrganizationID
 		m.state = stateDashboard
 		m.loading = true
-		return m, tea.Batch(m.spin.Tick, m.fetchData())
+		m.dataReady = false
+		return m, tea.Batch(m.spin.Tick, m.fetchData(), m.fetchHomeBilling())
 
 	case uploadProgressMsg:
 		if msg.done {
@@ -779,6 +791,7 @@ func (m rootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case dataMsg:
 		m.loading = false
+		m.dataReady = true
 		m.buckets = msg.buckets
 		m.clusters = msg.clusters
 		m.projects = msg.projects
@@ -857,6 +870,16 @@ func (m rootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.billingCurrentDiscount = msg.detailDiscount
 		m.billingCursor = 0
 		m.billingScrollY = 0
+		return m, nil
+
+	case homeBillingMsg:
+		// Home billing card data. Never touches m.loading — the home fetch
+		// runs in parallel with fetchData, and a billing failure is carried
+		// in the message (ok=false) instead of an errMsg.
+		m.homeBillingCurrent = msg.current
+		m.homeBillingPrev = msg.prev
+		m.homeBillingLoaded = true
+		m.homeBillingOK = msg.ok
 		return m, nil
 
 	case billingExportDoneMsg:
