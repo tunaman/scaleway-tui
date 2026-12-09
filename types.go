@@ -257,19 +257,65 @@ type iamLog struct {
 // Tea messages
 // ─────────────────────────────────────────────
 
-type dataMsg struct {
-	buckets            []bucket
-	clusters           []cluster
-	projects           []projectItem
-	registryNamespaces []registryNamespace
-	secrets            []secretItem
-	servers            []instanceServer
-	volumes            []volumeItem
-	snapshots          []snapshotItem
-	// volumeErr is non-nil when part of the volume/snapshot fetch failed
-	// (the lists then carry whatever did succeed); the Volumes pane shows it
-	// instead of a bare "no volumes found" message.
-	volumeErr error
+// The dashboard's initial/refresh load used to arrive as a single dataMsg
+// carrying every list. It is now split into one message per service so each
+// can be fetched independently and concurrently (fetchData dispatches them
+// under tea.Batch and counts them with rootModel.pendingLoads). Each
+// per-service handler assigns its slice, resets its own list cursor, and
+// decrements pendingLoads; when the last one lands, finishDashboardLoad runs
+// the shared coordination that used to hang off the single dataMsg: flipping
+// dataReady, resolving the project name, kicking off Cockpit bucket sizes +
+// the selected server's private IP, and starting volume polling.
+//
+// Servers and volumes get dedicated load messages (loadServersMsg /
+// loadVolumesMsg) rather than reusing serversMsg / volumesMsg, because those
+// also carry the polling/refetch path — sharing them would let a poll tick
+// decrement pendingLoads mid-load.
+
+// projectsMsg carries the account's projects (filtered of utility ones).
+type projectsMsg struct {
+	projects []projectItem
+}
+
+// clustersMsg carries the region's K8s clusters.
+type clustersMsg struct {
+	clusters []cluster
+}
+
+// loadServersMsg carries the server list for a dashboard load cycle. Unlike
+// serversMsg (the polling/refetch path) it is only sent by fetchData, so it
+// can safely decrement pendingLoads. Listing failures are swallowed (an
+// account without Instance access still gets the rest of the dashboard),
+// matching the old dataMsg behaviour.
+type loadServersMsg struct {
+	servers []instanceServer
+}
+
+// loadVolumesMsg carries the volumes + snapshots lists for a dashboard load
+// cycle. Unlike volumesMsg (the polling/refetch path) it is only sent by
+// fetchData. err rides along when part of the fetch failed (the lists then
+// carry whatever succeeded).
+type loadVolumesMsg struct {
+	volumes   []volumeItem
+	snapshots []snapshotItem
+	err       error
+}
+
+// bucketsMsg carries the project's S3 buckets.
+type bucketsMsg struct {
+	buckets []bucket
+}
+
+// registryMsg carries the region's registry namespaces (empty when the
+// listing failed — registry may not be enabled).
+type registryMsg struct {
+	namespaces []registryNamespace
+}
+
+// secretsMsg carries the region's secrets (empty when the listing failed —
+// secrets may not be enabled).
+type secretsMsg struct {
+	secrets []secretItem
 }
 
 // cockpitSizesMsg carries Cockpit-reported usage for every bucket of a
