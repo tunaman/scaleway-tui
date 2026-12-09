@@ -172,6 +172,17 @@ func (m rootModel) renderTopBar() string {
 	if m.state == stateDashboard && m.activeService == serviceVolumes && m.volFetchErr != nil {
 		rightInfo = lipgloss.NewStyle().Foreground(colRed).Render("✗ volume fetch failed  ") + rightInfo
 	}
+	// Per-service fetch failures surface in the top bar too, so a stale list
+	// (kept from the last good fetch) is still flagged while you browse it.
+	if m.state == stateDashboard && m.activeService == serviceInstance && m.serverFetchErr != nil {
+		rightInfo = lipgloss.NewStyle().Foreground(colRed).Render("✗ server fetch failed  ") + rightInfo
+	}
+	if m.state == stateDashboard && m.activeService == serviceObjectStorage && m.bucketFetchErr != nil {
+		rightInfo = lipgloss.NewStyle().Foreground(colRed).Render("✗ bucket fetch failed  ") + rightInfo
+	}
+	if m.state == stateDashboard && m.activeService == serviceK8s && m.clusterFetchErr != nil {
+		rightInfo = lipgloss.NewStyle().Foreground(colRed).Render("✗ cluster fetch failed  ") + rightInfo
+	}
 	if m.clipboardNote != "" {
 		rightInfo = lipgloss.NewStyle().Foreground(colGreen).Bold(true).Render("✓ "+m.clipboardNote) + rightInfo
 	}
@@ -417,8 +428,13 @@ func (m rootModel) renderBuckets(totalW, height int, borderColor color.Color) st
 	var rows []string
 	if len(visible) == 0 {
 		msg := "  No buckets found in this project."
+		msgStyle := lipgloss.NewStyle().Faint(true)
 		if m.bucketFilter != "" {
 			msg = "  No buckets match \"" + m.bucketFilter + "\"."
+		} else if m.bucketFetchErr != nil {
+			// The listing failed: say so instead of claiming the project is empty.
+			msg = "  ✗ Bucket fetch failed: " + m.bucketFetchErr.Error()
+			msgStyle = lipgloss.NewStyle().Foreground(colRed)
 		}
 		// Pad with scrollbar chars on the right.
 		for si := 0; si < listH; si++ {
@@ -427,7 +443,7 @@ func (m rootModel) renderBuckets(totalW, height int, borderColor color.Color) st
 				sb = vScrollBar[si]
 			}
 			if si == 0 {
-				rows = append(rows, lipgloss.NewStyle().Faint(true).Width(listW-2-scrollW).Render(msg)+sb)
+				rows = append(rows, msgStyle.Width(listW-2-scrollW).Render(msg)+sb)
 			} else {
 				rows = append(rows, strings.Repeat(" ", listW-2-scrollW)+sb)
 			}
@@ -713,8 +729,13 @@ func (m rootModel) renderServers(totalW, height int, borderColor color.Color) st
 	var rows []string
 	if len(visible) == 0 {
 		msg := "  No servers found in this project."
+		msgStyle := lipgloss.NewStyle().Faint(true)
 		if m.instFilter != "" {
 			msg = "  No servers match \"" + m.instFilter + "\"."
+		} else if m.serverFetchErr != nil {
+			// The listing failed: say so instead of claiming the project is empty.
+			msg = "  ✗ Server fetch failed: " + m.serverFetchErr.Error()
+			msgStyle = lipgloss.NewStyle().Foreground(colRed)
 		}
 		for si := 0; si < listH; si++ {
 			sb := ""
@@ -722,7 +743,7 @@ func (m rootModel) renderServers(totalW, height int, borderColor color.Color) st
 				sb = vScrollBar[si]
 			}
 			if si == 0 {
-				rows = append(rows, lipgloss.NewStyle().Faint(true).Width(listW-2-scrollW).Render(msg)+sb)
+				rows = append(rows, msgStyle.Width(listW-2-scrollW).Render(msg)+sb)
 			} else {
 				rows = append(rows, strings.Repeat(" ", listW-2-scrollW)+sb)
 			}
@@ -940,7 +961,12 @@ func (m rootModel) renderClusters(totalW, height int, borderColor color.Color) s
 
 	var rows []string
 	if len(m.clusters) == 0 {
-		rows = append(rows, lipgloss.NewStyle().Faint(true).Render("No clusters found in this region."))
+		if m.clusterFetchErr != nil {
+			// The listing failed: say so instead of claiming the region is empty.
+			rows = append(rows, lipgloss.NewStyle().Foreground(colRed).Render("✗ Cluster fetch failed: "+m.clusterFetchErr.Error()))
+		} else {
+			rows = append(rows, lipgloss.NewStyle().Faint(true).Render("No clusters found in this region."))
+		}
 	}
 	for i, cl := range m.clusters {
 		statusColor := colGreen

@@ -167,7 +167,10 @@ func (m rootModel) fetchServers() tea.Cmd {
 	return func() tea.Msg {
 		servers, err := m.listServersAllZones()
 		if err != nil {
-			return errMsg{fmt.Errorf("list servers: %w", err)}
+			// Ride the failure along instead of raising the dashboard error
+			// pane: a transient poll/refetch failure keeps the last known good
+			// servers on screen next to the error note.
+			return serversMsg{err: fmt.Errorf("list servers: %w", err)}
 		}
 		return serversMsg{servers: servers}
 	}

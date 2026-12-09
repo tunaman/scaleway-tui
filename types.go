@@ -277,18 +277,21 @@ type projectsMsg struct {
 	projects []projectItem
 }
 
-// clustersMsg carries the region's K8s clusters.
+// clustersMsg carries the region's K8s clusters. err is non-nil when the
+// listing failed; the handler keeps the last known good clusters and the K8s
+// pane shows the error instead of claiming the region is empty.
 type clustersMsg struct {
 	clusters []cluster
+	err      error
 }
 
 // loadServersMsg carries the server list for a dashboard load cycle. Unlike
 // serversMsg (the polling/refetch path) it is only sent by fetchData, so it
-// can safely decrement pendingLoads. Listing failures are swallowed (an
-// account without Instance access still gets the rest of the dashboard),
-// matching the old dataMsg behaviour.
+// can safely decrement pendingLoads. err rides along when the listing failed
+// (the last known good servers stay on screen next to the error note).
 type loadServersMsg struct {
 	servers []instanceServer
+	err     error
 }
 
 // loadVolumesMsg carries the volumes + snapshots lists for a dashboard load
@@ -301,9 +304,13 @@ type loadVolumesMsg struct {
 	err       error
 }
 
-// bucketsMsg carries the project's S3 buckets.
+// bucketsMsg carries the project's S3 buckets. err is non-nil when the
+// listing failed; the handler keeps the last known good buckets and the
+// Object Storage pane shows the error instead of claiming the project is
+// empty.
 type bucketsMsg struct {
 	buckets []bucket
+	err     error
 }
 
 // registryMsg carries the region's registry namespaces (empty when the
@@ -475,8 +482,12 @@ type k8sPoolPollTickMsg struct{}
 type kubeConfigMsg struct{ path string }
 
 // serversMsg carries the Instances list (all zones of the active region).
+// err is non-nil when the listing failed; the handler keeps the last known
+// good servers (so a transient poll failure doesn't wipe the list or raise the
+// dashboard error pane) and the Instances pane shows the error note.
 type serversMsg struct {
 	servers []instanceServer
+	err     error
 }
 
 // serverActionDoneMsg is sent after a successful power action; triggers a

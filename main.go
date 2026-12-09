@@ -178,6 +178,14 @@ type rootModel struct {
 	registryNamespaces []registryNamespace
 	servers            []instanceServer
 
+	// Per-service fetch failures. A listing error never replaces the dashboard
+	// with the error pane; it is shown in the owning pane (and the top bar) and
+	// the last known good list stays on screen. volFetchErr lives with the
+	// volumes state below.
+	clusterFetchErr error
+	bucketFetchErr  error
+	serverFetchErr  error
+
 	// Home overview (landing pane) state. dataReady is true once the initial
 	// fetchData has landed; until then the cards show placeholders instead of
 	// misleading zeros. homeBilling* come from the org-scoped homeBillingMsg.
@@ -418,6 +426,11 @@ func (m rootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.state = stateDashboard
 		m.loading = true
 		m.dataReady = false
+		// Fresh session: clear any per-service fetch errors from the previous one.
+		m.clusterFetchErr = nil
+		m.bucketFetchErr = nil
+		m.serverFetchErr = nil
+		m.volFetchErr = nil
 		return m, tea.Batch(m.spin.Tick, m.fetchData(), m.fetchHomeBilling())
 
 	case uploadProgressMsg:
@@ -657,7 +670,16 @@ func (m rootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.flashNote("Saved → "+tildePath(msg.path), kubeConfigNoteDuration)
 
 	case serversMsg:
-		m.servers = msg.servers
+		// On success the fresh list (possibly empty) replaces the old one; on
+		// failure the last known good servers stay on screen and the error
+		// rides in the pane note — a transient poll failure must not wipe the
+		// list or raise the dashboard error pane.
+		if msg.err == nil {
+			m.servers = msg.servers
+			m.serverFetchErr = nil
+		} else {
+			m.serverFetchErr = msg.err
+		}
 		m.loading = false
 		if m.state == stateDashboard && m.activeService == serviceInstance {
 			// Keep polling while any server is transitioning (starting/stopping).
@@ -807,14 +829,27 @@ func (m rootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.finishDashboardLoad()
 
 	case clustersMsg:
-		m.clusters = msg.clusters
-		m.clusterCursor = 0
+		// On success the fresh list (possibly empty) replaces the old one and
+		// the cursor resets; on failure the last known good clusters stay put
+		// and the error rides in the pane note instead.
+		if msg.err == nil {
+			m.clusters = msg.clusters
+			m.clusterFetchErr = nil
+			m.clusterCursor = 0
+		} else {
+			m.clusterFetchErr = msg.err
+		}
 		return m, m.finishDashboardLoad()
 
 	case loadServersMsg:
-		m.servers = msg.servers
-		m.instCursor = 0
-		m.instScrollY = 0
+		if msg.err == nil {
+			m.servers = msg.servers
+			m.serverFetchErr = nil
+			m.instCursor = 0
+			m.instScrollY = 0
+		} else {
+			m.serverFetchErr = msg.err
+		}
 		return m, m.finishDashboardLoad()
 
 	case loadVolumesMsg:
@@ -831,11 +866,16 @@ func (m rootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.finishDashboardLoad()
 
 	case bucketsMsg:
-		m.buckets = msg.buckets
-		m.bucketCursor = 0
-		m.bucketScrollY = 0
-		m.bucketScrollX = 0
-		m.prevBucketSel = -1
+		if msg.err == nil {
+			m.buckets = msg.buckets
+			m.bucketFetchErr = nil
+			m.bucketCursor = 0
+			m.bucketScrollY = 0
+			m.bucketScrollX = 0
+			m.prevBucketSel = -1
+		} else {
+			m.bucketFetchErr = msg.err
+		}
 		return m, m.finishDashboardLoad()
 
 	case registryMsg:
