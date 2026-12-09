@@ -188,6 +188,12 @@ type rootModel struct {
 	homeBillingLoaded  bool
 	homeBillingOK      bool
 
+	// pendingLoads counts the per-service fetches still in flight for the
+	// current dashboard load cycle. fetchData arms it to loadServiceCount; each
+	// per-service handler decrements it and the last one (0) runs the shared
+	// load-finished coordination. See finishDashboardLoad.
+	pendingLoads int
+
 	// Instances (dashboard) state
 	instCursor            int
 	instScrollY           int
@@ -789,57 +795,60 @@ func (m rootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.state = stateObjectBrowser
 		return m, nil
 
-	case dataMsg:
-		m.loading = false
-		m.dataReady = true
-		m.buckets = msg.buckets
-		m.clusters = msg.clusters
+	// ── Per-service dashboard load messages ──
+	// Each assigns its slice and resets its own list cursor, then hands off to
+	// finishDashboardLoad, which decrements pendingLoads and — once the last
+	// service has landed — runs the shared "load finished" coordination.
+	// (serversMsg/volumesMsg are handled further down: they double as the
+	// polling/refetch path and deliberately do not touch pendingLoads.)
+
+	case projectsMsg:
 		m.projects = msg.projects
-		m.registryNamespaces = msg.registryNamespaces
-		m.secrets = msg.secrets
+		return m, m.finishDashboardLoad()
+
+	case clustersMsg:
+		m.clusters = msg.clusters
+		m.clusterCursor = 0
+		return m, m.finishDashboardLoad()
+
+	case loadServersMsg:
 		m.servers = msg.servers
+		m.instCursor = 0
+		m.instScrollY = 0
+		return m, m.finishDashboardLoad()
+
+	case loadVolumesMsg:
+		// A non-nil list is authoritative data (possibly empty); a nil list
+		// means that half could not be fetched, so the last known good data
+		// stays on screen next to the error note.
 		if msg.volumes != nil {
 			m.volumes = msg.volumes
 		}
 		if msg.snapshots != nil {
 			m.snapshots = msg.snapshots
 		}
-		m.volFetchErr = msg.volumeErr
+		m.volFetchErr = msg.err
+		return m, m.finishDashboardLoad()
+
+	case bucketsMsg:
+		m.buckets = msg.buckets
 		m.bucketCursor = 0
 		m.bucketScrollY = 0
 		m.bucketScrollX = 0
-		m.clusterCursor = 0
+		m.prevBucketSel = -1
+		return m, m.finishDashboardLoad()
+
+	case registryMsg:
+		m.registryNamespaces = msg.namespaces
 		m.registryCursor = 0
 		m.registryScrollY = 0
+		return m, m.finishDashboardLoad()
+
+	case secretsMsg:
+		m.secrets = msg.secrets
 		m.secretCursor = 0
 		m.secretScrollY = 0
-		m.instCursor = 0
-		m.instScrollY = 0
-		m.prevBucketSel = -1
-		// Update the display name now that we've resolved it.
-		for _, p := range msg.projects {
-			if p.id == m.projectID {
-				m.project = p.name
-				break
-			}
-		}
-		if m.project == m.projectID && len(msg.projects) > 0 {
-			// projectID not found in list — fall back to first project name.
-			m.project = msg.projects[0].name
-		}
-		// Also kick off the private-IP resolution for the first server.
-		// Bucket sizes come from Cockpit first; the exact recursive count only
-		// runs (via maybeCalculateSize) once that answer is in.
-		m.cockpitState = cockpitPending
-		m.cockpitErr = nil
-		m.bucketExactLoading = ""
-		m.bucketTrends = nil
-		m.bucketTrendLoading = ""
-		cmds := []tea.Cmd{m.fetchCockpitBucketSizes(), m.selectedServerPrivateIPCmd()}
-		if hasTransientVolume(m.volumes, m.snapshots) {
-			cmds = append(cmds, pollVolumesAfterDelay())
-		}
-		return m, tea.Batch(cmds...)
+		return m, m.finishDashboardLoad()
 
 	case sizeMsg:
 		for i := range m.buckets {

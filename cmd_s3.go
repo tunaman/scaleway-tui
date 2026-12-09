@@ -22,26 +22,111 @@ import (
 // Data fetching
 // ─────────────────────────────────────────────
 
-func (m rootModel) fetchData() tea.Cmd {
-	return func() tea.Msg {
-		var buckets []bucket
-		var clusters []cluster
-		var projects []projectItem
-		var registryNamespaces []registryNamespace
-		var servers []instanceServer
-		var volumes []volumeItem
-		var snapshots []snapshotItem
-		var volumeErr error
+// loadServiceCount is how many per-service fetches one dashboard load cycle
+// dispatches (and therefore how many times pendingLoads is decremented before
+// finishDashboardLoad runs the shared coordination).
+const loadServiceCount = 7
 
-		// ── Projects ──
+// fetchData starts one dashboard load cycle. It batches the independent
+// per-service fetch commands (each returning its own message); tea.Batch runs
+// them concurrently, so the lists land as soon as their API answers instead of
+// serially behind one dataMsg. pendingLoads is armed here (pointer receiver,
+// so the mutation survives the tea.Batch argument evaluation at every call
+// site) and each per-service handler decrements it; the last one triggers the
+// shared "load finished" coordination.
+func (m *rootModel) fetchData() tea.Cmd {
+	m.pendingLoads = loadServiceCount
+	return tea.Batch(
+		m.fetchProjects(),
+		m.fetchClusters(),
+		m.fetchServersForLoad(),
+		m.fetchVolumesForLoad(),
+		m.fetchBuckets(),
+		m.fetchRegistryNamespaces(),
+		m.fetchSecrets(),
+	)
+}
+
+// fetchServersForLoad lists servers for a dashboard load cycle. Failures are
+// swallowed (empty list) so an account without Instance access still gets the
+// rest of the dashboard — matching the old monolithic dataMsg. The polling /
+// refetch path uses fetchServers instead, which surfaces failures.
+func (m rootModel) fetchServersForLoad() tea.Cmd {
+	return func() tea.Msg {
+		servers, _ := m.listServersAllZones()
+		return loadServersMsg{servers: servers}
+	}
+}
+
+// fetchVolumesForLoad lists volumes + snapshots for a dashboard load cycle.
+// Failures ride along in the message (the lists carry whatever succeeded),
+// matching the old dataMsg. The polling / refetch path uses fetchVolumes.
+func (m rootModel) fetchVolumesForLoad() tea.Cmd {
+	return func() tea.Msg {
+		volumes, snapshots, err := m.listVolumesAllZones()
+		return loadVolumesMsg{volumes: volumes, snapshots: snapshots, err: err}
+	}
+}
+
+// finishDashboardLoad is called by every per-service load handler. It
+// decrements pendingLoads for the message that just landed; when the last
+// service has arrived (pendingLoads == 0) it runs the shared "load finished"
+// coordination that used to hang off the single monolithic dataMsg: clearing
+// the loading flag, flipping dataReady, resolving the active project's display
+// name, kicking off Cockpit bucket sizes + the selected server's private IP,
+// and starting volume polling when something is transient.
+//
+// Pointer receiver: it mutates the model and the handlers return it alongside
+// the model (the `return m, m.finishDashboardLoad()` shape), so the mutations
+// — and the returned tea.Cmd — survive.
+func (m *rootModel) finishDashboardLoad() tea.Cmd {
+	m.pendingLoads--
+	if m.pendingLoads > 0 {
+		return nil // more services still in flight
+	}
+	m.loading = false
+	m.dataReady = true
+	// Update the display name now that the projects list has resolved.
+	for _, p := range m.projects {
+		if p.id == m.projectID {
+			m.project = p.name
+			break
+		}
+	}
+	if m.project == m.projectID && len(m.projects) > 0 {
+		// projectID not found in list — fall back to first project name.
+		m.project = m.projects[0].name
+	}
+	// Bucket sizes come from Cockpit first; the exact recursive count only runs
+	// (via maybeCalculateSize) once that answer is in.
+	m.cockpitState = cockpitPending
+	m.cockpitErr = nil
+	m.bucketExactLoading = ""
+	m.bucketTrends = nil
+	m.bucketTrendLoading = ""
+	cmds := []tea.Cmd{m.fetchCockpitBucketSizes(), m.selectedServerPrivateIPCmd()}
+	if hasTransientVolume(m.volumes, m.snapshots) {
+		cmds = append(cmds, pollVolumesAfterDelay())
+	}
+	return tea.Batch(cmds...)
+}
+
+// fetchProjects lists the account's projects (filtered of utility ones),
+// falling back to the default project. The display-name resolution happens in
+// finishDashboardLoad once the whole load cycle has landed.
+func (m rootModel) fetchProjects() tea.Cmd {
+	projectID := m.projectID
+	orgID := m.organizationID
+	return func() tea.Msg {
+		var projects []projectItem
 		// Try ListProjects first (requires org ID + permissions). Falls back to
 		// GetProject for just the default project, and finally to the raw ID.
 		pAPI := account.NewProjectAPI(m.scwClient)
-		if m.organizationID != "" {
+		if orgID != "" {
 			var page int32 = 1
 			for {
 				resp, err := pAPI.ListProjects(&account.ProjectAPIListProjectsRequest{
-					OrganizationID: m.organizationID,
+					OrganizationID: orgID,
 					OrderBy:        account.ListProjectsRequestOrderByNameAsc,
 					Page:           scw.Int32Ptr(page),
 				})
@@ -69,24 +154,33 @@ func (m rootModel) fetchData() tea.Cmd {
 		projects = filtered
 
 		// Fall back to default project if ListProjects failed or returned nothing.
-		if len(projects) == 0 && m.projectID != "" {
+		if len(projects) == 0 && projectID != "" {
 			if resp, err := pAPI.GetProject(&account.ProjectAPIGetProjectRequest{
-				ProjectID: m.projectID,
+				ProjectID: projectID,
 			}); err == nil {
 				projects = []projectItem{{name: resp.Name, id: resp.ID}}
 			} else {
-				projects = []projectItem{{name: m.projectID, id: m.projectID}}
+				projects = []projectItem{{name: projectID, id: projectID}}
 			}
 		}
+		return projectsMsg{projects: projects}
+	}
+}
 
-		// ── Clusters ──
+// fetchClusters lists the region's K8s clusters. A failure is fatal for now
+// (as in the old monolithic dataMsg) and surfaces as an errMsg; making it a
+// per-service note is a later change.
+func (m rootModel) fetchClusters() tea.Cmd {
+	region := m.region()
+	projectID := m.projectID
+	return func() tea.Msg {
 		k8sAPI := k8s.NewAPI(m.scwClient)
-		region := m.region()
 		kReq := &k8s.ListClustersRequest{Region: region}
-		if m.projectID != "" {
-			kReq.ProjectID = &m.projectID
+		if projectID != "" {
+			kReq.ProjectID = &projectID
 		}
-		var clPage int32 = 1
+		var clusters []cluster
+		var page int32 = 1
 		for {
 			resp, err := k8sAPI.ListClusters(kReq)
 			if err != nil {
@@ -104,49 +198,53 @@ func (m rootModel) fetchData() tea.Cmd {
 			if uint64(len(clusters)) >= uint64(resp.TotalCount) {
 				break
 			}
-			clPage++
-			kReq.Page = scw.Int32Ptr(clPage)
+			page++
+			kReq.Page = scw.Int32Ptr(page)
 		}
+		return clustersMsg{clusters: clusters}
+	}
+}
 
-		// ── Servers (Instances) ──
-		// Non-fatal: an account without Instance access still gets the rest
-		// of the dashboard.
-		if srvs, err := m.listServersAllZones(); err == nil {
-			servers = srvs
-		}
-
-		// ── Volumes & snapshots ──
-		// Non-fatal, same as the server list above; a failure rides along in
-		// dataMsg so the Volumes pane can show it instead of a bare
-		// "no volumes found" message.
-		volumes, snapshots, volumeErr = m.listVolumesAllZones()
-
-		// ── Buckets ──
+// fetchBuckets lists the project's S3 buckets. A failure is fatal for now (as
+// in the old monolithic dataMsg) and surfaces as an errMsg; making it a
+// per-service note is a later change.
+func (m rootModel) fetchBuckets() tea.Cmd {
+	return func() tea.Msg {
 		bkts, err := m.minioClient.ListBuckets(context.Background())
 		if err != nil {
 			return errMsg{fmt.Errorf("list buckets: %w", err)}
 		}
+		var buckets []bucket
 		for _, b := range bkts {
 			buckets = append(buckets, bucket{
 				name:    b.Name,
 				created: b.CreationDate.Format("2006-01-02"),
 			})
 		}
+		return bucketsMsg{buckets: buckets}
+	}
+}
 
-		// ── Registry namespaces ──
+// fetchRegistryNamespaces lists the region's registry namespaces. A failure
+// is treated as empty (registry may not be enabled).
+func (m rootModel) fetchRegistryNamespaces() tea.Cmd {
+	region := m.region()
+	projectID := m.projectID
+	return func() tea.Msg {
 		regAPI := registry.NewAPI(m.scwClient)
 		rReq := &registry.ListNamespacesRequest{Region: region}
-		if m.projectID != "" {
-			rReq.ProjectID = &m.projectID
+		if projectID != "" {
+			rReq.ProjectID = &projectID
 		}
-		var rPage int32 = 1
+		var namespaces []registryNamespace
+		var page int32 = 1
 		for {
 			resp, err := regAPI.ListNamespaces(rReq)
 			if err != nil {
 				break // non-fatal: registry may not be enabled
 			}
 			for _, ns := range resp.Namespaces {
-				registryNamespaces = append(registryNamespaces, registryNamespace{
+				namespaces = append(namespaces, registryNamespace{
 					id:         ns.ID,
 					name:       ns.Name,
 					endpoint:   ns.Endpoint,
@@ -156,21 +254,29 @@ func (m rootModel) fetchData() tea.Cmd {
 					isPublic:   ns.IsPublic,
 				})
 			}
-			if uint64(len(registryNamespaces)) >= uint64(resp.TotalCount) {
+			if uint64(len(namespaces)) >= uint64(resp.TotalCount) {
 				break
 			}
-			rPage++
-			rReq.Page = scw.Int32Ptr(rPage)
+			page++
+			rReq.Page = scw.Int32Ptr(page)
 		}
+		return registryMsg{namespaces: namespaces}
+	}
+}
 
-		// ── Secrets ──
+// fetchSecrets lists the region's secrets. A failure is treated as empty
+// (secrets may not be enabled).
+func (m rootModel) fetchSecrets() tea.Cmd {
+	region := m.region()
+	projectID := m.projectID
+	return func() tea.Msg {
 		var secrets []secretItem
 		secAPI := secret.NewAPI(m.scwClient)
 		sReq := &secret.ListSecretsRequest{Region: region}
-		if m.projectID != "" {
-			sReq.ProjectID = &m.projectID
+		if projectID != "" {
+			sReq.ProjectID = &projectID
 		}
-		var sPage int32 = 1
+		var page int32 = 1
 		for {
 			resp, err := secAPI.ListSecrets(sReq)
 			if err != nil {
@@ -197,11 +303,10 @@ func (m rootModel) fetchData() tea.Cmd {
 			if uint64(len(secrets)) >= resp.TotalCount {
 				break
 			}
-			sPage++
-			sReq.Page = scw.Int32Ptr(sPage)
+			page++
+			sReq.Page = scw.Int32Ptr(page)
 		}
-
-		return dataMsg{buckets: buckets, clusters: clusters, projects: projects, registryNamespaces: registryNamespaces, secrets: secrets, servers: servers, volumes: volumes, snapshots: snapshots, volumeErr: volumeErr}
+		return secretsMsg{secrets: secrets}
 	}
 }
 
