@@ -125,13 +125,14 @@ func (m rootModel) renderHome(totalW, height int, borderColor color.Color) strin
 }
 
 // homeCards builds the stat cards from the already-fetched dashboard data, in
-// the same order as homeCardTargets. Until the initial fetchData has landed
-// (dataReady), every card shows a placeholder instead of misleading zeros.
+// the same order as homeCardTargets. Each card shows a placeholder until its
+// own service's fetch has landed (its *Loaded flag), so the cards fill in
+// individually as the parallel load answers instead of all at once.
 func (m rootModel) homeCards() []homeCard {
 	cards := make([]homeCard, 0, len(homeCardTargets))
 
 	// ── Instances ──
-	if !m.dataReady {
+	if !m.serversLoaded {
 		cards = append(cards, homeCard{"INSTANCES", "…", "loading", colComment})
 	} else {
 		running, stopped, other := 0, 0, 0
@@ -156,7 +157,7 @@ func (m rootModel) homeCards() []homeCard {
 	}
 
 	// ── Object Storage (buckets) ──
-	if !m.dataReady {
+	if !m.bucketsLoaded {
 		cards = append(cards, homeCard{"OBJECT STORAGE", "…", "loading", colComment})
 	} else {
 		var total int64
@@ -175,7 +176,7 @@ func (m rootModel) homeCards() []homeCard {
 	}
 
 	// ── Volumes ──
-	if !m.dataReady {
+	if !m.volumesLoaded {
 		cards = append(cards, homeCard{"VOLUMES", "…", "loading", colComment})
 	} else {
 		var total uint64
@@ -197,7 +198,7 @@ func (m rootModel) homeCards() []homeCard {
 	}
 
 	// ── Snapshots ──
-	if !m.dataReady {
+	if !m.volumesLoaded {
 		cards = append(cards, homeCard{"SNAPSHOTS", "…", "loading", colComment})
 	} else {
 		var total uint64
@@ -212,7 +213,7 @@ func (m rootModel) homeCards() []homeCard {
 	}
 
 	// ── Kubernetes ──
-	if !m.dataReady {
+	if !m.clustersLoaded {
 		cards = append(cards, homeCard{"KUBERNETES", "…", "loading", colComment})
 	} else {
 		ready := 0
@@ -256,7 +257,7 @@ func (m rootModel) homeCards() []homeCard {
 	cards = append(cards, billing)
 
 	// ── Container Registry ──
-	if !m.dataReady {
+	if !m.registryLoaded {
 		cards = append(cards, homeCard{"REGISTRY", "…", "loading", colComment})
 	} else {
 		var images uint64
@@ -273,7 +274,7 @@ func (m rootModel) homeCards() []homeCard {
 	}
 
 	// ── Secrets ──
-	if !m.dataReady {
+	if !m.secretsLoaded {
 		cards = append(cards, homeCard{"SECRETS", "…", "loading", colComment})
 	} else {
 		sub := "—"
@@ -318,7 +319,9 @@ func (m rootModel) renderHomeCard(c homeCard, w int, focused bool) string {
 // stopped/errored/locked servers, volumes in an error state, and clusters
 // that are not ready.
 func (m rootModel) renderHomeAttention(w, h int) string {
-	if !m.dataReady {
+	// The panel scans servers, volumes and clusters, so it waits for those
+	// three to land rather than the whole dashboard load.
+	if !m.serversLoaded || !m.volumesLoaded || !m.clustersLoaded {
 		return panelBox("NEEDS ATTENTION", w, h, colComment,
 			lipgloss.NewStyle().Foreground(colComment).Render(" …"))
 	}

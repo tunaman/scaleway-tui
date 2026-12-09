@@ -186,10 +186,19 @@ type rootModel struct {
 	bucketFetchErr  error
 	serverFetchErr  error
 
-	// Home overview (landing pane) state. dataReady is true once the initial
-	// fetchData has landed; until then the cards show placeholders instead of
-	// misleading zeros. homeBilling* come from the org-scoped homeBillingMsg.
-	dataReady          bool
+	// Home overview (landing pane) state. Each *Loaded flag flips true when
+	// that service's fetch lands successfully, so a card shows real numbers as
+	// soon as its own data arrives instead of every card waiting on the slowest
+	// service. A flag is left untouched on a fetch error: it stays false on the
+	// initial load (the card keeps its … placeholder rather than claiming zero)
+	// and stays true on a refresh (the card keeps the last known good numbers).
+	// homeBilling* come from the org-scoped homeBillingMsg.
+	serversLoaded      bool
+	bucketsLoaded      bool
+	volumesLoaded      bool
+	clustersLoaded     bool
+	registryLoaded     bool
+	secretsLoaded      bool
 	homeCardCursor     int
 	homeBillingCurrent float64
 	homeBillingPrev    float64
@@ -425,8 +434,14 @@ func (m rootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.organizationID = msg.defaultOrganizationID
 		m.state = stateDashboard
 		m.loading = true
-		m.dataReady = false
-		// Fresh session: clear any per-service fetch errors from the previous one.
+		// Fresh session: reset the Home card placeholders and clear any
+		// per-service fetch errors from the previous one.
+		m.serversLoaded = false
+		m.bucketsLoaded = false
+		m.volumesLoaded = false
+		m.clustersLoaded = false
+		m.registryLoaded = false
+		m.secretsLoaded = false
 		m.clusterFetchErr = nil
 		m.bucketFetchErr = nil
 		m.serverFetchErr = nil
@@ -831,10 +846,12 @@ func (m rootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case clustersMsg:
 		// On success the fresh list (possibly empty) replaces the old one and
 		// the cursor resets; on failure the last known good clusters stay put
-		// and the error rides in the pane note instead.
+		// and the error rides in the pane note instead. The Home card flips to
+		// real numbers only on success (see the *Loaded flags on rootModel).
 		if msg.err == nil {
 			m.clusters = msg.clusters
 			m.clusterFetchErr = nil
+			m.clustersLoaded = true
 			m.clusterCursor = 0
 		} else {
 			m.clusterFetchErr = msg.err
@@ -845,6 +862,7 @@ func (m rootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err == nil {
 			m.servers = msg.servers
 			m.serverFetchErr = nil
+			m.serversLoaded = true
 			m.instCursor = 0
 			m.instScrollY = 0
 		} else {
@@ -863,12 +881,16 @@ func (m rootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.snapshots = msg.snapshots
 		}
 		m.volFetchErr = msg.err
+		if msg.err == nil {
+			m.volumesLoaded = true
+		}
 		return m, m.finishDashboardLoad()
 
 	case bucketsMsg:
 		if msg.err == nil {
 			m.buckets = msg.buckets
 			m.bucketFetchErr = nil
+			m.bucketsLoaded = true
 			m.bucketCursor = 0
 			m.bucketScrollY = 0
 			m.bucketScrollX = 0
@@ -879,13 +901,19 @@ func (m rootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.finishDashboardLoad()
 
 	case registryMsg:
+		// Registry failures are treated as empty (the service may not be
+		// enabled), so the card flips to its number unconditionally.
 		m.registryNamespaces = msg.namespaces
+		m.registryLoaded = true
 		m.registryCursor = 0
 		m.registryScrollY = 0
 		return m, m.finishDashboardLoad()
 
 	case secretsMsg:
+		// Secrets failures are treated as empty (the service may not be
+		// enabled), so the card flips to its number unconditionally.
 		m.secrets = msg.secrets
+		m.secretsLoaded = true
 		m.secretCursor = 0
 		m.secretScrollY = 0
 		return m, m.finishDashboardLoad()

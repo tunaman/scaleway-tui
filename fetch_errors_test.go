@@ -12,7 +12,8 @@ import (
 // the old monolithic dataMsg a cluster or bucket listing failure returned an
 // errMsg that replaced the whole dashboard with an error pane. Now a single
 // service failing must not stop the others, must not raise the error pane, and
-// must still let the load complete (dataReady flips once every message lands).
+// must still let the load complete (the loading flag clears once every message
+// lands, even one that errored).
 func TestOneServiceFailureDoesNotKillDashboard(t *testing.T) {
 	m := rootModel{loading: true}
 	m.pendingLoads = loadServiceCount
@@ -33,11 +34,18 @@ func TestOneServiceFailureDoesNotKillDashboard(t *testing.T) {
 	if m.err != nil {
 		t.Errorf("a single service failure raised the dashboard error pane: %v", m.err)
 	}
-	if !m.dataReady {
-		t.Error("dataReady should still flip true when every message lands (one errored)")
+	if m.loading {
+		t.Error("the load should still complete when one service errors")
 	}
 	if m.clusterFetchErr == nil {
 		t.Error("clusterFetchErr should record the failure")
+	}
+	// The errored service's card stays on its placeholder; the others flip.
+	if m.clustersLoaded {
+		t.Error("clustersLoaded should stay false when the cluster fetch errored")
+	}
+	if !m.serversLoaded || !m.bucketsLoaded {
+		t.Error("other services' cards should still load when one errors")
 	}
 }
 
