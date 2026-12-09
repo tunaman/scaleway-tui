@@ -47,14 +47,14 @@ func (m *rootModel) fetchData() tea.Cmd {
 	)
 }
 
-// fetchServersForLoad lists servers for a dashboard load cycle. Failures are
-// swallowed (empty list) so an account without Instance access still gets the
-// rest of the dashboard — matching the old monolithic dataMsg. The polling /
-// refetch path uses fetchServers instead, which surfaces failures.
+// fetchServersForLoad lists servers for a dashboard load cycle. A failure
+// rides along in the message (loadServersMsg.err) so the Instances pane can
+// show a note; the rest of the dashboard still loads. The polling / refetch
+// path uses fetchServers instead.
 func (m rootModel) fetchServersForLoad() tea.Cmd {
 	return func() tea.Msg {
-		servers, _ := m.listServersAllZones()
-		return loadServersMsg{servers: servers}
+		servers, err := m.listServersAllZones()
+		return loadServersMsg{servers: servers, err: err}
 	}
 }
 
@@ -167,9 +167,9 @@ func (m rootModel) fetchProjects() tea.Cmd {
 	}
 }
 
-// fetchClusters lists the region's K8s clusters. A failure is fatal for now
-// (as in the old monolithic dataMsg) and surfaces as an errMsg; making it a
-// per-service note is a later change.
+// fetchClusters lists the region's K8s clusters. A failure rides along in the
+// message (clustersMsg.err) so the K8s pane can show a note instead of the
+// whole dashboard dying.
 func (m rootModel) fetchClusters() tea.Cmd {
 	region := m.region()
 	projectID := m.projectID
@@ -184,7 +184,7 @@ func (m rootModel) fetchClusters() tea.Cmd {
 		for {
 			resp, err := k8sAPI.ListClusters(kReq)
 			if err != nil {
-				return errMsg{fmt.Errorf("list clusters: %w", err)}
+				return clustersMsg{err: fmt.Errorf("list clusters: %w", err)}
 			}
 			for _, cl := range resp.Clusters {
 				clusters = append(clusters, cluster{
@@ -205,14 +205,14 @@ func (m rootModel) fetchClusters() tea.Cmd {
 	}
 }
 
-// fetchBuckets lists the project's S3 buckets. A failure is fatal for now (as
-// in the old monolithic dataMsg) and surfaces as an errMsg; making it a
-// per-service note is a later change.
+// fetchBuckets lists the project's S3 buckets. A failure rides along in the
+// message (bucketsMsg.err) so the Object Storage pane can show a note instead
+// of the whole dashboard dying.
 func (m rootModel) fetchBuckets() tea.Cmd {
 	return func() tea.Msg {
 		bkts, err := m.minioClient.ListBuckets(context.Background())
 		if err != nil {
-			return errMsg{fmt.Errorf("list buckets: %w", err)}
+			return bucketsMsg{err: fmt.Errorf("list buckets: %w", err)}
 		}
 		var buckets []bucket
 		for _, b := range bkts {

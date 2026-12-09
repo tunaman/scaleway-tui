@@ -96,6 +96,9 @@ func (m *rootModel) resetRegionScopedState() {
 	m.volumes = nil
 	m.snapshots = nil
 	m.volFetchErr = nil
+	m.clusterFetchErr = nil
+	m.bucketFetchErr = nil
+	m.serverFetchErr = nil
 	m.privateIPs = nil
 	m.privateIPLoadingID = ""
 	m.dataReady = false // Home cards go back to placeholders until the refetch lands
