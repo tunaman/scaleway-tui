@@ -261,11 +261,12 @@ type iamLog struct {
 // carrying every list. It is now split into one message per service so each
 // can be fetched independently and concurrently (fetchData dispatches them
 // under tea.Batch and counts them with rootModel.pendingLoads). Each
-// per-service handler assigns its slice, resets its own list cursor, and
-// decrements pendingLoads; when the last one lands, finishDashboardLoad runs
-// the shared coordination that used to hang off the single dataMsg: flipping
-// dataReady, resolving the project name, kicking off Cockpit bucket sizes +
-// the selected server's private IP, and starting volume polling.
+// per-service handler assigns its slice, flips its Home card's *Loaded flag,
+// resets its own list cursor, and decrements pendingLoads; when the last one
+// lands, finishDashboardLoad runs the shared coordination that used to hang
+// off the single dataMsg: clearing the loading flag, resolving the project
+// name, kicking off Cockpit bucket sizes + the selected server's private IP,
+// and starting volume polling.
 //
 // Servers and volumes get dedicated load messages (loadServersMsg /
 // loadVolumesMsg) rather than reusing serversMsg / volumesMsg, because those

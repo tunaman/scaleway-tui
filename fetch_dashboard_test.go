@@ -21,11 +21,10 @@ func loadCycleMsgs() []tea.Msg {
 	}
 }
 
-// TestDashboardLoadWaitsForAllServices checks that dataReady stays false until
-// every per-service message has landed, no matter the arrival order, and only
-// then flips true and clears the loading flag. This is the behaviour the old
-// single dataMsg gave for free; the split must preserve it (otherwise the Home
-// cards would flash misleading zeros mid-load).
+// TestDashboardLoadWaitsForAllServices checks that the load-complete
+// coordination — which clears the loading flag — runs only after every
+// per-service message has landed, no matter the arrival order. This is the
+// behaviour the old single dataMsg gave for free; the split must preserve it.
 func TestDashboardLoadWaitsForAllServices(t *testing.T) {
 	for _, order := range [][]tea.Msg{loadCycleMsgs(), reverse(loadCycleMsgs())} {
 		m := rootModel{loading: true}
@@ -39,11 +38,8 @@ func TestDashboardLoadWaitsForAllServices(t *testing.T) {
 					m.pendingLoads, i+1, loadServiceCount-(i+1))
 			}
 			last := i == len(order)-1
-			if m.dataReady != last {
-				t.Fatalf("dataReady = %v after %d/%d messages, want %v",
-					m.dataReady, i+1, len(order), last)
-			}
-			// loading must stay set until the very last service lands.
+			// loading must stay set until the very last service lands, and is
+			// cleared only then (the coordination runs exactly once).
 			if m.loading != !last {
 				t.Fatalf("loading = %v after %d/%d messages, want %v",
 					m.loading, i+1, len(order), !last)

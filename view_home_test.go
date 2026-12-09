@@ -10,14 +10,19 @@ import (
 // set of fake data loaded, for render tests.
 func homeTestModel() rootModel {
 	return rootModel{
-		width:         160,
-		height:        45,
-		state:         stateDashboard,
-		focus:         focusContent,
-		activeService: serviceHome,
-		project:       "test-project",
-		activeRegion:  "nl-ams",
-		dataReady:     true,
+		width:          160,
+		height:         45,
+		state:          stateDashboard,
+		focus:          focusContent,
+		activeService:  serviceHome,
+		project:        "test-project",
+		activeRegion:   "nl-ams",
+		serversLoaded:  true,
+		bucketsLoaded:  true,
+		volumesLoaded:  true,
+		clustersLoaded: true,
+		registryLoaded: true,
+		secretsLoaded:  true,
 		servers: []instanceServer{
 			{id: "1", name: "web-prod-1", status: "running", zone: "nl-ams-1"},
 			{id: "2", name: "web-prod-2", status: "running", zone: "nl-ams-2"},
@@ -102,6 +107,40 @@ func TestRenderHomePlaceholders(t *testing.T) {
 	}
 	if strings.Contains(out, "0 servers") || strings.Contains(out, "0 buckets") {
 		t.Error("placeholders must not render zero counts")
+	}
+}
+
+// TestRenderHomePerServiceFilling checks each card fills in as soon as its own
+// service's data lands, rather than every card waiting on the slowest service.
+// Cards whose service has not landed keep the placeholder and never render a
+// misleading zero.
+func TestRenderHomePerServiceFilling(t *testing.T) {
+	m := rootModel{
+		width: 120, height: 40, state: stateDashboard, activeService: serviceHome,
+		serversLoaded:  true, // only Instances + Kubernetes have landed …
+		clustersLoaded: true,
+		servers: []instanceServer{
+			{id: "1", name: "web", status: "running", zone: "nl-ams-1"},
+		},
+		clusters: []cluster{{id: "c1", name: "prod", status: "ready"}},
+	}
+	out := m.renderHome(120, 30, colBorder)
+
+	// … their cards show real numbers …
+	if !strings.Contains(out, "1 server") {
+		t.Error("Instances card should show its value once serversLoaded")
+	}
+	if !strings.Contains(out, "1 cluster") {
+		t.Error("Kubernetes card should show its value once clustersLoaded")
+	}
+	// … while cards for services that have not landed keep the placeholder.
+	if !strings.Contains(out, "…") {
+		t.Error("cards for services that have not landed should show …")
+	}
+	for _, zero := range []string{"0 buckets", "0 volumes", "0 snapshots", "0 namespaces", "0 secrets"} {
+		if strings.Contains(out, zero) {
+			t.Errorf("card for a service that has not landed should not render %q", zero)
+		}
 	}
 }
 

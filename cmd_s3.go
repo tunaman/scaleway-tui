@@ -72,9 +72,10 @@ func (m rootModel) fetchVolumesForLoad() tea.Cmd {
 // decrements pendingLoads for the message that just landed; when the last
 // service has arrived (pendingLoads == 0) it runs the shared "load finished"
 // coordination that used to hang off the single monolithic dataMsg: clearing
-// the loading flag, flipping dataReady, resolving the active project's display
-// name, kicking off Cockpit bucket sizes + the selected server's private IP,
-// and starting volume polling when something is transient.
+// the loading flag, resolving the active project's display name, kicking off
+// Cockpit bucket sizes + the selected server's private IP, and starting volume
+// polling when something is transient. (The Home cards no longer wait on this —
+// each flips from its own per-service *Loaded flag as its fetch lands.)
 //
 // Pointer receiver: it mutates the model and the handlers return it alongside
 // the model (the `return m, m.finishDashboardLoad()` shape), so the mutations
@@ -85,7 +86,6 @@ func (m *rootModel) finishDashboardLoad() tea.Cmd {
 		return nil // more services still in flight
 	}
 	m.loading = false
-	m.dataReady = true
 	// Update the display name now that the projects list has resolved.
 	for _, p := range m.projects {
 		if p.id == m.projectID {

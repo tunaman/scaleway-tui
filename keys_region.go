@@ -101,7 +101,13 @@ func (m *rootModel) resetRegionScopedState() {
 	m.serverFetchErr = nil
 	m.privateIPs = nil
 	m.privateIPLoadingID = ""
-	m.dataReady = false // Home cards go back to placeholders until the refetch lands
+	// Home cards go back to placeholders until the new region's fetch lands.
+	m.serversLoaded = false
+	m.bucketsLoaded = false
+	m.volumesLoaded = false
+	m.clustersLoaded = false
+	m.registryLoaded = false
+	m.secretsLoaded = false
 
 	// Dashboard cursors / filters.
 	m.bucketCursor = 0
