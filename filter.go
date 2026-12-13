@@ -262,6 +262,42 @@ func (m rootModel) selectedSnapshot() *snapshotItem {
 	return &visible[m.volSnapCursor]
 }
 
+func (m rootModel) filteredFIPs() []fipItem {
+	out := m.fips
+	if m.fipFilter != "" {
+		needle := strings.ToLower(m.fipFilter)
+		out = nil
+		for _, f := range m.fips {
+			if strings.Contains(strings.ToLower(f.address), needle) ||
+				strings.Contains(strings.ToLower(f.state), needle) ||
+				strings.Contains(strings.ToLower(f.zone), needle) ||
+				strings.Contains(strings.ToLower(f.serverName), needle) {
+				out = append(out, f)
+			}
+		}
+	}
+	switch m.fipSort {
+	case fipSortAddress:
+		return sortCopy(out, func(a, b fipItem) int { return cmpStr(a.address, b.address) })
+	case fipSortState:
+		return sortCopy(out, func(a, b fipItem) int { return cmpStr(a.state, b.state) })
+	case fipSortServer:
+		return sortCopy(out, func(a, b fipItem) int { return cmpStr(a.serverName, b.serverName) })
+	case fipSortZone:
+		return sortCopy(out, func(a, b fipItem) int { return cmpStr(a.zone, b.zone) })
+	}
+	return out
+}
+
+// selectedFIP returns the IP under the cursor, or nil.
+func (m rootModel) selectedFIP() *fipItem {
+	visible := m.filteredFIPs()
+	if len(visible) == 0 || m.fipCursor >= len(visible) {
+		return nil
+	}
+	return &visible[m.fipCursor]
+}
+
 func (m rootModel) filteredSecrets() []secretItem {
 	if m.secretFilter == "" {
 		return m.secrets

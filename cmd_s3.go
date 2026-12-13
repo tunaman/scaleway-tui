@@ -25,7 +25,7 @@ import (
 // loadServiceCount is how many per-service fetches one dashboard load cycle
 // dispatches (and therefore how many times pendingLoads is decremented before
 // finishDashboardLoad runs the shared coordination).
-const loadServiceCount = 7
+const loadServiceCount = 8
 
 // fetchData starts one dashboard load cycle. It batches the independent
 // per-service fetch commands (each returning its own message); tea.Batch runs
@@ -41,6 +41,7 @@ func (m *rootModel) fetchData() tea.Cmd {
 		m.fetchClusters(),
 		m.fetchServersForLoad(),
 		m.fetchVolumesForLoad(),
+		m.fetchFIPsForLoad(),
 		m.fetchBuckets(),
 		m.fetchRegistryNamespaces(),
 		m.fetchSecrets(),
@@ -68,14 +69,24 @@ func (m rootModel) fetchVolumesForLoad() tea.Cmd {
 	}
 }
 
+// fetchFIPsForLoad lists flexible IPs for a dashboard load cycle. Failures
+// ride along in the message (the list carries whatever succeeded). The
+// polling / refetch path uses fetchFIPs.
+func (m rootModel) fetchFIPsForLoad() tea.Cmd {
+	return func() tea.Msg {
+		fips, err := m.listFIPsAllZones()
+		return loadFIPsMsg{fips: fips, err: err}
+	}
+}
+
 // finishDashboardLoad is called by every per-service load handler. It
 // decrements pendingLoads for the message that just landed; when the last
 // service has arrived (pendingLoads == 0) it runs the shared "load finished"
 // coordination that used to hang off the single monolithic dataMsg: clearing
 // the loading flag, resolving the active project's display name, kicking off
 // Cockpit bucket sizes + the selected server's private IP, and starting volume
-// polling when something is transient. (The Home cards no longer wait on this —
-// each flips from its own per-service *Loaded flag as its fetch lands.)
+// / IP polling when something is transient. (The Home cards no longer wait on
+// this — each flips from its own per-service *Loaded flag as its fetch lands.)
 //
 // Pointer receiver: it mutates the model and the handlers return it alongside
 // the model (the `return m, m.finishDashboardLoad()` shape), so the mutations
@@ -107,6 +118,9 @@ func (m *rootModel) finishDashboardLoad() tea.Cmd {
 	cmds := []tea.Cmd{m.fetchCockpitBucketSizes(), m.selectedServerPrivateIPCmd()}
 	if hasTransientVolume(m.volumes, m.snapshots) {
 		cmds = append(cmds, pollVolumesAfterDelay())
+	}
+	if hasTransientFIP(m.fips) {
+		cmds = append(cmds, pollFIPsAfterDelay())
 	}
 	return tea.Batch(cmds...)
 }

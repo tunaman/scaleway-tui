@@ -37,6 +37,7 @@ var homeCardTargets = []homeCardTarget{
 	{serviceBilling, -1},
 	{serviceRegistry, -1},
 	{serviceSecrets, -1},
+	{serviceFIPs, -1},
 }
 
 // homeCardHeight is the rendered height of one stat card (border top +
@@ -288,6 +289,26 @@ func (m rootModel) homeCards() []homeCard {
 			sub = "updated " + fmtDate(latest)
 		}
 		cards = append(cards, homeCard{"SECRETS", homePlural(len(m.secrets), "secret"), sub, colComment})
+	}
+
+	// ── IPs & FIPs ──
+	if !m.fipsLoaded {
+		cards = append(cards, homeCard{"IPS & FIPS", "…", "loading", colComment})
+	} else {
+		attached := 0
+		for _, f := range m.fips {
+			if f.serverID != "" {
+				attached++
+			}
+		}
+		sub := "—"
+		if len(m.fips) > 0 {
+			sub = fmt.Sprintf("%d attached", attached)
+			if detached := len(m.fips) - attached; detached > 0 {
+				sub += fmt.Sprintf(" · %d detached", detached)
+			}
+		}
+		cards = append(cards, homeCard{"IPS & FIPS", homePlural(len(m.fips), "IP"), sub, colComment})
 	}
 
 	return cards

@@ -118,6 +118,21 @@ type snapshotItem struct {
 	createdAt  time.Time
 }
 
+// fipItem is one row in the IPs & FIPs list: a flexible (mobility) IP from
+// the Instance API's IP endpoint, attached to a server or reserved detached.
+type fipItem struct {
+	id         string
+	address    string
+	isIPv6     bool
+	state      string // "attached", "detached", "pending", "error"
+	zone       string
+	serverName string // attached server's name ("" when detached)
+	serverID   string // attached server's ID ("" when detached)
+	reverse    string // PTR record ("" when unset)
+	ipamID     string // backing IPAM IP's ID
+	tags       []string
+}
+
 // volConfirmAction is which volume/snapshot action is awaiting confirmation.
 const (
 	volActionNone = iota
@@ -125,6 +140,14 @@ const (
 	volActionDeleteSnapshot
 	volActionAttach
 	volActionDetach
+)
+
+// fipConfirmAction is which IP action is awaiting confirmation.
+const (
+	fipActionNone = iota
+	fipActionDelete
+	fipActionAttach
+	fipActionDetach
 )
 
 // instConfirmAction is which server power action is awaiting confirmation.
@@ -305,6 +328,15 @@ type loadVolumesMsg struct {
 	err       error
 }
 
+// loadFIPsMsg carries the IPs & FIPs list for a dashboard load cycle. Unlike
+// fipsMsg (the polling/refetch path) it is only sent by fetchData. err rides
+// along when part of the fetch failed (the list then carries whatever
+// succeeded).
+type loadFIPsMsg struct {
+	fips []fipItem
+	err  error
+}
+
 // bucketsMsg carries the project's S3 buckets. err is non-nil when the
 // listing failed; the handler keeps the last known good buckets and the
 // Object Storage pane shows the error instead of claiming the project is
@@ -386,6 +418,7 @@ const (
 	inputModeSecretUpdateDesc
 	inputModeSecret
 	inputModeK8sScale
+	inputModeFipZone
 )
 
 // createDoneMsg is sent after a successful create/upload operation.
@@ -524,6 +557,23 @@ type snapshotDeletedMsg struct{}
 type volumeDeletedMsg struct{}
 type volumeAttachedMsg struct{}
 type volumeDetachedMsg struct{}
+
+// fipsMsg carries the IPs & FIPs list (all zones of the region; the polling/
+// refetch path). err is nil when every sub-fetch succeeded; otherwise it
+// describes the failures (the list may then be partial, or nil when nothing
+// could be fetched at all).
+type fipsMsg struct {
+	fips []fipItem
+	err  error
+}
+
+// fipPollTickMsg fires every few seconds while an IP is in a transient state
+// (pending), mirroring the server/volume polling.
+type fipPollTickMsg struct{}
+
+type fipCreatedMsg struct{}
+type fipDeletedMsg struct{}
+type fipAttachDoneMsg struct{}
 
 type errMsg struct{ err error }
 

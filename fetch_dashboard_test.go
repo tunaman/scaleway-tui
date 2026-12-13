@@ -16,6 +16,7 @@ func loadCycleMsgs() []tea.Msg {
 		projectsMsg{projects: []projectItem{{name: "proj", id: "proj-1"}}},
 		secretsMsg{},
 		loadVolumesMsg{},
+		loadFIPsMsg{},
 		clustersMsg{},
 		registryMsg{},
 	}

@@ -90,7 +90,7 @@ func (m rootModel) helpContent() (title string, rows []helpRow, hint string) {
 
 // helpDashboard returns the title and service-specific rows for the dashboard.
 func (m rootModel) helpDashboard() (string, []helpRow) {
-	serviceNames := []string{"Home", "Instances", "Object Storage", "K8s Clusters", "Billing", "Container Registry", "Secrets Manager", "IAM", "Volumes & Snapshots"}
+	serviceNames := []string{"Home", "Instances", "Object Storage", "K8s Clusters", "Billing", "Container Registry", "Secrets Manager", "IAM", "Volumes & Snapshots", "IPs & FIPs"}
 	title := "HELP"
 	if m.activeService < len(serviceNames) {
 		title = strings.ToUpper(serviceNames[m.activeService]) + " — DASHBOARD"
@@ -154,6 +154,16 @@ func (m rootModel) helpDashboard() (string, []helpRow) {
 			{"X", "Detach (with confirmation)"},
 			{"D", "Delete (with confirmation)"},
 			{"T", "Cycle active tab's sort (name / size / type / state / server)"},
+		}
+	case serviceFIPs:
+		return title, []helpRow{
+			{"/", "Filter IPs"},
+			{"A", "Attach / move (pick a server in the zone)"},
+			{"X", "Detach (with confirmation)"},
+			{"D", "Delete (with confirmation)"},
+			{"R", "Reserve a new IP (zone input)"},
+			{"C", "Copy selected IP address"},
+			{"T", "Cycle list sort (address / state / server / zone)"},
 		}
 	}
 	return title, nil

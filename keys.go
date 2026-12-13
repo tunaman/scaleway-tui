@@ -41,7 +41,7 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 		case "enter":
 			val := strings.TrimSpace(m.input.value)
-			if val == "" && m.input.mode != inputModeSecretUpdateDesc && m.input.mode != inputModeK8sScale {
+			if val == "" && m.input.mode != inputModeSecretUpdateDesc && m.input.mode != inputModeK8sScale && m.input.mode != inputModeFipZone {
 				m.input.errStr = "Name cannot be empty."
 				return m, nil
 			}
@@ -92,6 +92,8 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return m, m.downloadFiles(m.browserBucket, m.browserPrefix, targets, val)
 			case inputModeK8sScale:
 				return m.k8sScaleInputSubmit(val)
+			case inputModeFipZone:
+				return m.fipZoneInputSubmit(val)
 			}
 
 		case "backspace", "ctrl+h":
@@ -182,6 +184,9 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.volAttachOverlay {
 		return m.handleVolAttachOverlayKey(msg)
 	}
+	if m.fipAttachOverlay {
+		return m.handleFIPAttachOverlayKey(msg)
+	}
 	if m.secShowContent {
 		return m.handleSecShowContentKey(msg)
 	}
@@ -215,6 +220,9 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.volFiltering {
 		return m.handleFilterKey(msg, &m.volFiltering, &m.volFilter, m.resetVolFilterCursors)
 	}
+	if m.fipFiltering {
+		return m.handleFilterKey(msg, &m.fipFiltering, &m.fipFilter, m.resetFIPFilterCursors)
+	}
 	if m.secConfirmDelete {
 		return m.handleSecConfirmDeleteKey(msg)
 	}
@@ -230,7 +238,8 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		// swallows every key (incl. ctrl+c) while active, and the sec content
 		// and volume attach overlays quit on ctrl+c in their own intercepts.
 		if m.showConfirm || m.instConfirmAction != instActionNone ||
-			m.upload.active || m.download.active || m.volConfirmAction != volActionNone {
+			m.upload.active || m.download.active || m.volConfirmAction != volActionNone ||
+			m.fipConfirmAction != fipActionNone {
 			// Dismiss overlays rather than quitting.
 			m.showConfirm = false
 			m.instConfirmAction = instActionNone
@@ -242,6 +251,11 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.volConfirmName = ""
 			m.volConfirmServerID = ""
 			m.volConfirmServerName = ""
+			m.fipConfirmAction = fipActionNone
+			m.fipConfirmID = ""
+			m.fipConfirmAddr = ""
+			m.fipConfirmServerID = ""
+			m.fipConfirmServerName = ""
 			return m, nil
 		}
 		return m, tea.Quit
@@ -318,6 +332,22 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.volConfirmServerName = ""
 			return m, nil
 		}
+		// Dismiss IP action confirm.
+		if m.fipConfirmAction != fipActionNone {
+			m.fipConfirmAction = fipActionNone
+			m.fipConfirmID = ""
+			m.fipConfirmAddr = ""
+			m.fipConfirmServerID = ""
+			m.fipConfirmServerName = ""
+			return m, nil
+		}
+		// Clear IPs & FIPs filter if active.
+		if m.fipFilter != "" {
+			m.fipFilter = ""
+			m.fipCursor = 0
+			m.fipScrollY = 0
+			return m, nil
+		}
 		// Clear volumes/snapshots filter if active.
 		if m.volFilter != "" {
 			m.volFilter = ""
@@ -375,6 +405,9 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if m.state == stateDashboard && m.activeService == serviceVolumes {
 				return m, tea.Batch(m.spin.Tick, m.fetchVolumes())
 			}
+			if m.state == stateDashboard && m.activeService == serviceFIPs {
+				return m, tea.Batch(m.spin.Tick, m.fetchFIPs())
+			}
 			if m.state == stateDashboard && m.activeService == serviceHome {
 				// Home refreshes the dashboard lists and the billing card.
 				return m, tea.Batch(m.spin.Tick, m.fetchData(), m.fetchHomeBilling())
@@ -407,6 +440,9 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if m.state == stateDashboard && m.focus == focusContent && m.activeService == serviceVolumes {
 			return m.volumesStartFilterKey()
 		}
+		if m.state == stateDashboard && m.focus == focusContent && m.activeService == serviceFIPs {
+			return m.fipsStartFilterKey()
+		}
 		if m.state == stateSecretsBrowser && !m.loading {
 			return m.secretsBrowserStartFilterKey()
 		}
@@ -438,6 +474,9 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if m.volConfirmAction != volActionNone {
 			return m.volumeConfirmYes()
 		}
+		if m.fipConfirmAction != fipActionNone {
+			return m.fipConfirmYes()
+		}
 		// Object browser: yank (copy) the selected entry's full S3 key.
 		if m.state == stateObjectBrowser && !m.loading && !m.showConfirm && !m.upload.active && !m.download.active {
 			return m.s3YankKey()
@@ -448,6 +487,9 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		if m.volConfirmAction != volActionNone {
 			return m.volumeConfirmNo()
+		}
+		if m.fipConfirmAction != fipActionNone {
+			return m.fipConfirmNo()
 		}
 		if m.showConfirm {
 			return m.s3DeleteConfirmNo()
@@ -471,6 +513,8 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m.secretsCreateInput()
 		} else if m.state == stateDashboard && m.focus == focusContent && m.activeService == serviceInstance {
 			return m.instanceCopyIPKey()
+		} else if m.state == stateDashboard && m.focus == focusContent && m.activeService == serviceFIPs {
+			return m.fipsCopyKey()
 		} else if m.state == stateK8sBrowser && m.k8sBrowserFocus == 1 && !m.k8sConfirmReboot && !m.k8sConfirmReplace {
 			return m.k8sCopyNodeIPKey()
 		} else if m.state == stateIAMBrowser && m.iamTab == iamTabAPIKeys && !m.iamFiltering {
@@ -492,6 +536,9 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if m.state == stateDashboard && m.activeService == serviceVolumes && m.focus == focusContent && !m.loading {
 			return m.volumesDeleteKey()
 		}
+		if m.state == stateDashboard && m.activeService == serviceFIPs && m.focus == focusContent && !m.loading {
+			return m.fipsDeleteKey()
+		}
 		if m.state == stateObjectBrowser && !m.loading && !m.showConfirm {
 			return m.s3DeleteKey()
 		}
@@ -504,6 +551,9 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		if m.state == stateDashboard && m.activeService == serviceInstance && !m.loading && m.instConfirmAction == instActionNone {
 			return m.instanceRebootKey()
+		}
+		if m.state == stateDashboard && m.activeService == serviceFIPs && m.focus == focusContent && !m.loading && m.fipConfirmAction == fipActionNone {
+			return m.fipsReserveKey()
 		}
 	case "o", "O":
 		if m.state == stateDashboard && m.activeService == serviceObjectStorage && m.focus == focusContent && !m.loading {
@@ -531,6 +581,8 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return m.instanceSortKey()
 			case serviceVolumes:
 				return m.volumeSortKey()
+			case serviceFIPs:
+				return m.fipSortKey()
 			}
 		}
 	case "x", "X":
@@ -538,6 +590,11 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if m.state == stateDashboard && m.activeService == serviceVolumes && m.volFocus == 0 &&
 			m.focus == focusContent && !m.loading {
 			return m.volumesDetachKey()
+		}
+		// IPs & FIPs: detach the selected (attached) IP from its server.
+		if m.state == stateDashboard && m.activeService == serviceFIPs &&
+			m.focus == focusContent && !m.loading {
+			return m.fipsDetachKey()
 		}
 		if m.state == stateK8sBrowser && m.k8sBrowserFocus == 1 && !m.loading && !m.k8sConfirmReboot && !m.k8sConfirmReplace {
 			return m.k8sReplaceKey()
@@ -622,6 +679,11 @@ func (m rootModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if m.state == stateDashboard && m.activeService == serviceVolumes && m.volFocus == 0 &&
 			m.focus == focusContent && !m.loading {
 			return m.volumesAttachKey()
+		}
+		// IPs & FIPs: attach (or move) the selected IP to a server.
+		if m.state == stateDashboard && m.activeService == serviceFIPs &&
+			m.focus == focusContent && !m.loading {
+			return m.fipsAttachKey()
 		}
 		if m.state == stateObjectBrowser {
 			return m.s3SelectAllKey()

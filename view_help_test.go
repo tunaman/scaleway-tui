@@ -67,6 +67,7 @@ func TestHelpContentDashboard(t *testing.T) {
 		{serviceSecrets, "SECRETS MANAGER — DASHBOARD"},
 		{serviceIAM, "IAM — DASHBOARD"},
 		{serviceVolumes, "VOLUMES & SNAPSHOTS — DASHBOARD"},
+		{serviceFIPs, "IPS & FIPS — DASHBOARD"},
 	}
 	for _, tc := range serviceNames {
 		m := rootModel{state: stateDashboard, activeService: tc.service, width: 120, height: 40}
@@ -123,6 +124,7 @@ func TestRenderHelp(t *testing.T) {
 		{state: stateDashboard, activeService: serviceHome, width: 100, height: 40},
 		{state: stateDashboard, activeService: serviceInstance, width: 100, height: 40},
 		{state: stateDashboard, activeService: serviceObjectStorage, width: 100, height: 40},
+		{state: stateDashboard, activeService: serviceFIPs, width: 100, height: 40},
 		{state: stateObjectBrowser, width: 100, height: 40},
 		{state: stateK8sBrowser, width: 100, height: 40},
 		{state: stateRegistryBrowser, width: 100, height: 40},

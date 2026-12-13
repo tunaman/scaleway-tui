@@ -48,6 +48,12 @@ func homeTestModel() rootModel {
 		secrets: []secretItem{
 			{id: "sec1", name: "api-key", updatedAt: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)},
 		},
+		fipsLoaded: true,
+		fips: []fipItem{
+			{id: "f1", address: "51.15.78.127", state: "attached", zone: "nl-ams-1", serverID: "s1", serverName: "web-prod-1"},
+			{id: "f2", address: "51.15.43.127", state: "attached", zone: "nl-ams-1", serverID: "s2", serverName: "web-prod-2"},
+			{id: "f3", address: "51.158.179.178", state: "detached", zone: "nl-ams-1"},
+		},
 		homeBillingLoaded:  true,
 		homeBillingOK:      true,
 		homeBillingCurrent: 84.20,
@@ -71,6 +77,7 @@ func TestRenderHomeCards(t *testing.T) {
 		"BILLING", "€84.20",
 		"REGISTRY", "1 namespace", "3 images",
 		"SECRETS", "1 secret", "updated 1 Dec 2026",
+		"IPS & FIPS", "3 IPs", "2 attached", "1 detached",
 		"NEEDS ATTENTION",
 	} {
 		if !strings.Contains(out, want) {

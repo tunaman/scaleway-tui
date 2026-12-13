@@ -95,10 +95,12 @@ func (m *rootModel) resetRegionScopedState() {
 	m.servers = nil
 	m.volumes = nil
 	m.snapshots = nil
+	m.fips = nil
 	m.volFetchErr = nil
 	m.clusterFetchErr = nil
 	m.bucketFetchErr = nil
 	m.serverFetchErr = nil
+	m.fipFetchErr = nil
 	m.privateIPs = nil
 	m.privateIPLoadingID = ""
 	// Home cards go back to placeholders until the new region's fetch lands.
@@ -108,6 +110,7 @@ func (m *rootModel) resetRegionScopedState() {
 	m.clustersLoaded = false
 	m.registryLoaded = false
 	m.secretsLoaded = false
+	m.fipsLoaded = false
 
 	// Dashboard cursors / filters.
 	m.bucketCursor = 0
@@ -147,6 +150,18 @@ func (m *rootModel) resetRegionScopedState() {
 	m.volAttachOverlay = false
 	m.volAttachCursor = 0
 	m.volAttachVolume = volumeItem{}
+	m.fipCursor = 0
+	m.fipScrollY = 0
+	m.fipFilter = ""
+	m.fipFiltering = false
+	m.fipConfirmAction = fipActionNone
+	m.fipConfirmID = ""
+	m.fipConfirmAddr = ""
+	m.fipConfirmServerID = ""
+	m.fipConfirmServerName = ""
+	m.fipAttachOverlay = false
+	m.fipAttachCursor = 0
+	m.fipAttachIP = fipItem{}
 	m.instConfirmAction = instActionNone
 	m.instConfirmServerID = ""
 	m.instConfirmServerName = ""

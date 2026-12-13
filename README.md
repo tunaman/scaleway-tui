@@ -16,7 +16,7 @@ A keyboard-driven terminal UI for managing your [Scaleway](https://www.scaleway.
 
 - **Multi-profile support** — pick any profile from your existing `~/.config/scw/config.yaml`
 - **In-TUI region switcher** — switch the active region with `g` (picker with the SDK-known regions); region-scoped services reset and refetch, the choice persists to `~/.config/scw-tui/config.json`
-- **Home overview** — the landing screen: stat cards for instances, object storage (buckets), volumes, snapshots, Kubernetes, billing (month-to-date with a month-over-month delta), registry, and secrets, plus a "needs attention" panel that flags stopped/errored servers, volumes in an error state, and clusters that are not ready; each card fills in as soon as its own service's data lands (the dashboard loads in parallel), `Enter` on a card jumps straight to that service (the snapshots card opens the Snapshots tab)
+- **Home overview** — the landing screen: stat cards for instances, object storage (buckets), volumes, snapshots, Kubernetes, billing (month-to-date with a month-over-month delta), registry, secrets, and IPs & FIPs, plus a "needs attention" panel that flags stopped/errored servers, volumes in an error state, and clusters that are not ready; each card fills in as soon as its own service's data lands (the dashboard loads in parallel), `Enter` on a card jumps straight to that service (the snapshots card opens the Snapshots tab)
 - **Instances browser** — list all servers across every zone of the region with type, IP, and state; power on, power off, and reboot (with confirmation); detail pane with volumes and IPs (private IPs of routed-IP servers are resolved live via the IPAM API)
 - **Object Storage browser** — navigate buckets and folders; the bucket list shows Cockpit-approximate sizes and 30-day growth (with `S` for an exact count), and the info pane shows a 30-day size sparkline and change; upload, download one or more selected files to a local directory, create folders/buckets, and delete objects
 - **Kubernetes cluster browser** — list Kapsule clusters, browse node pools (autoscaling, node type, zone, volume), scale pools (node count or autoscaling range), toggle autohealing, view nodes with status, reboot/replace nodes, and download the cluster kubeconfig to `~/.kube/scw-<cluster>.yaml`
@@ -24,8 +24,9 @@ A keyboard-driven terminal UI for managing your [Scaleway](https://www.scaleway.
 - **Secrets Manager** — create secrets, list them, browse versions, view secret content, add new versions, and update version descriptions
 - **IAM browser** — read-only, organization-scoped view with tabs for Users, Applications, Groups, Policies, API keys, and Logs; filter within any tab
 - **Volumes & Snapshots** — list all volumes and snapshots across every zone of the region with type, size, state, and attached server; delete snapshots or unattached volumes, and attach/detach volumes to servers (with confirmation)
+- **IPs & FIPs** — list all flexible (mobility) IPs across every zone of the region with address, state, zone, and attached server; attach or move an IP to a server, detach, delete, reserve a new routed IPv4 (zone input), and copy addresses
 - **Billing view** — browse monthly costs, filter by project and category, toggle a 6-month trend vs a per-category breakdown with month-over-month deltas, and export date-range to CSV
-- **Copy to clipboard** — copy server/node IPs, registry pull commands, secret values, S3 object keys, and API keys straight to your system clipboard via OSC 52 (supported by iTerm2, macOS Terminal, Windows Terminal, kitty, alacritty, foot, and most modern terminals)
+- **Copy to clipboard** — copy server/node IPs, FIP addresses, registry pull commands, secret values, S3 object keys, and API keys straight to your system clipboard via OSC 52 (supported by iTerm2, macOS Terminal, Windows Terminal, kitty, alacritty, foot, and most modern terminals)
 - **Vim-style keyboard navigation** — `j/k`, `/` to filter, and single-key actions throughout
 - **In-TUI help overlay** — `?` / `F1` lists the keys for the current screen (Esc / `?` / `F1` closes)
 
@@ -169,6 +170,21 @@ The binary also accepts `-version` (print the version and exit) and `-h` / `-hel
 | `X` | Detach the selected volume from its server (with confirmation) |
 | `D` | Delete the selected snapshot, or an unattached volume (with confirmation) |
 | `T` | Cycle the active tab's sort: original → name → size → type → state → server/base (sizes largest first; each tab keeps its own order) |
+| `F5` | Refresh |
+| `Esc` | Clear filter / back |
+
+#### IPs & FIPs
+
+| Key | Action |
+| ----- | -------- |
+| `j` / `k` | Navigate IPs |
+| `/` | Filter (address, state, zone, server) |
+| `A` | Attach / move the selected IP — pick a server in the same zone |
+| `X` | Detach the selected IP from its server (with confirmation) |
+| `D` | Delete the selected IP (with confirmation) |
+| `R` | Reserve a new routed IPv4 (zone input; starts detached) |
+| `C` | Copy the selected IP's address to the clipboard |
+| `T` | Cycle list sort: original → address → state → server → zone (the sorted column gets a ▼) |
 | `F5` | Refresh |
 | `Esc` | Clear filter / back |
 

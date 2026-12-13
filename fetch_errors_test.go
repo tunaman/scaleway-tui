@@ -23,6 +23,7 @@ func TestOneServiceFailureDoesNotKillDashboard(t *testing.T) {
 		clustersMsg{err: errors.New("k8s api down")},
 		loadServersMsg{},
 		loadVolumesMsg{},
+		loadFIPsMsg{},
 		bucketsMsg{},
 		registryMsg{},
 		secretsMsg{},

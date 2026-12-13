@@ -66,6 +66,10 @@ func (m rootModel) renderInputOverlay(base string) string {
 				subtitle = fmt.Sprintf("  %s: desired node count (current %d).", p.name, p.size)
 			}
 		}
+	case inputModeFipZone:
+		title = "  RESERVE IP"
+		subtitle = "  Zone for the new routed IPv4 IP (reserved detached)."
+		placeholder = regionZones(string(m.region()))[0]
 	}
 
 	titleRendered := lipgloss.NewStyle().Foreground(colGreen).Bold(true).Render(title)
