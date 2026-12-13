@@ -51,6 +51,7 @@ const (
 	serviceSecrets
 	serviceIAM
 	serviceVolumes
+	serviceFIPs
 	serviceCount
 )
 
@@ -199,6 +200,7 @@ type rootModel struct {
 	clustersLoaded     bool
 	registryLoaded     bool
 	secretsLoaded      bool
+	fipsLoaded         bool
 	homeCardCursor     int
 	homeBillingCurrent float64
 	homeBillingPrev    float64
@@ -353,6 +355,23 @@ type rootModel struct {
 	volAttachCursor      int
 	volAttachVolume      volumeItem // volume awaiting a server pick for attach
 
+	// IPs & FIPs (dashboard) state
+	fips                 []fipItem
+	fipFetchErr          error // last IP fetch failure, shown in the pane
+	fipCursor            int
+	fipScrollY           int
+	fipFilter            string
+	fipFiltering         bool
+	fipSort              int // fipSortNone / Address / State / Server / Zone (T cycles)
+	fipConfirmAction     int // fipActionNone / Delete / Attach / Detach
+	fipConfirmID         string
+	fipConfirmAddr       string
+	fipConfirmServerID   string
+	fipConfirmServerName string
+	fipAttachOverlay     bool
+	fipAttachCursor      int
+	fipAttachIP          fipItem // IP awaiting a server pick for attach
+
 	// Clients (nil until a profile is activated)
 	minioClient    *minio.Client
 	scwClient      *scw.Client
@@ -442,10 +461,12 @@ func (m rootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.clustersLoaded = false
 		m.registryLoaded = false
 		m.secretsLoaded = false
+		m.fipsLoaded = false
 		m.clusterFetchErr = nil
 		m.bucketFetchErr = nil
 		m.serverFetchErr = nil
 		m.volFetchErr = nil
+		m.fipFetchErr = nil
 		return m, tea.Batch(m.spin.Tick, m.fetchData(), m.fetchHomeBilling())
 
 	case uploadProgressMsg:
@@ -758,6 +779,44 @@ func (m rootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.loading = true
 		return m, tea.Batch(m.spin.Tick, m.fetchVolumes())
 
+	case loadFIPsMsg:
+		// A non-nil list is authoritative data (possibly empty); a nil list
+		// means the fetch failed, so the last known good data stays on screen
+		// next to the error note.
+		if msg.fips != nil {
+			m.fips = msg.fips
+		}
+		m.fipFetchErr = msg.err
+		if msg.err == nil {
+			m.fipsLoaded = true
+		}
+		return m, m.finishDashboardLoad()
+
+	case fipsMsg:
+		if msg.fips != nil {
+			m.fips = msg.fips
+		}
+		m.fipFetchErr = msg.err
+		m.loading = false
+		// Keep polling while an IP is transitioning (pending), like the
+		// server and volume lists.
+		if m.state == stateDashboard && m.activeService == serviceFIPs &&
+			hasTransientFIP(m.fips) {
+			return m, pollFIPsAfterDelay()
+		}
+		return m, nil
+
+	case fipPollTickMsg:
+		// Only poll while the IPs & FIPs list is on screen.
+		if m.state == stateDashboard && m.activeService == serviceFIPs {
+			return m, m.fetchFIPs()
+		}
+		return m, nil
+
+	case fipCreatedMsg, fipDeletedMsg, fipAttachDoneMsg:
+		m.loading = true
+		return m, tea.Batch(m.spin.Tick, m.fetchFIPs())
+
 	case secretVersionsMsg:
 		m.loading = false
 		m.secBrowserSecret = msg.secret
@@ -1016,6 +1075,10 @@ func (m rootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.volScrollY = 0
 			m.volSnapCursor = 0
 			m.volSnapScrollY = 0
+		} else if m.fipFiltering {
+			m.fipFilter += msg.Content
+			m.fipCursor = 0
+			m.fipScrollY = 0
 		}
 		return m, nil
 

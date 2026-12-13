@@ -67,6 +67,12 @@ func (m rootModel) drawDashboard() string {
 	if m.volAttachOverlay {
 		return m.renderVolumeAttachOverlay(base)
 	}
+	if m.fipConfirmAction != fipActionNone {
+		return m.renderFIPConfirm(base)
+	}
+	if m.fipAttachOverlay {
+		return m.renderFIPAttachOverlay(base)
+	}
 	if m.billingProjectOverlay {
 		return m.renderBillingProjectOverlay()
 	}
@@ -101,7 +107,7 @@ func (m rootModel) renderTopBar() string {
 	// ── Left: breadcrumb ──
 	crumbs := []string{pill(m.project, colGreen)}
 
-	serviceNames := []string{"Home", "Instances", "Object Storage", "K8s Clusters", "Billing", "Container Registry", "Secrets Manager", "IAM", "Volumes & Snapshots"}
+	serviceNames := []string{"Home", "Instances", "Object Storage", "K8s Clusters", "Billing", "Container Registry", "Secrets Manager", "IAM", "Volumes & Snapshots", "IPs & FIPs"}
 	switch m.state {
 	case stateObjectBrowser:
 		crumbs = append(crumbs, sep, pill("Object Storage", colBlue))
@@ -320,6 +326,7 @@ func (m rootModel) renderNav(height int) string {
 		{"Secrets Manager"},
 		{"IAM"},
 		{"Volumes & Snaps"},
+		{"IPs & FIPs"},
 	}
 
 	sectionHeader := lipgloss.NewStyle().Foreground(colComment).PaddingLeft(1).PaddingBottom(1).Render("SERVICES")
@@ -375,6 +382,8 @@ func (m rootModel) renderContent(height int) string {
 		return m.renderIAMPreview(contentW, height, focusColor)
 	case serviceVolumes:
 		return m.renderVolumes(contentW, height, focusColor)
+	case serviceFIPs:
+		return m.renderFIPs(contentW, height, focusColor)
 	}
 	return ""
 }

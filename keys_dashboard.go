@@ -74,6 +74,8 @@ func (m rootModel) dashboardContentUp() (rootModel, tea.Cmd) {
 		return m.secretsListUp()
 	case serviceVolumes:
 		return m.volumesListUp()
+	case serviceFIPs:
+		return m.fipsListUp()
 	}
 	return m, nil
 }
@@ -94,6 +96,8 @@ func (m rootModel) dashboardContentDown() (rootModel, tea.Cmd) {
 		return m.secretsListDown()
 	case serviceVolumes:
 		return m.volumesListDown()
+	case serviceFIPs:
+		return m.fipsListDown()
 	}
 	return m, nil
 }
