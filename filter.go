@@ -135,7 +135,9 @@ func (m rootModel) filteredServers() []instanceServer {
 	if m.instFilter != "" {
 		out = nil
 		for _, s := range m.servers {
-			if fuzzyMatchAny(m.instFilter, s.name, s.publicIP, s.privateIP, s.zone, s.commercialType, s.status) {
+			if substringMatch(s.publicIP, m.instFilter) ||
+				substringMatch(s.privateIP, m.instFilter) ||
+				fuzzyMatchAny(m.instFilter, s.name, s.zone, s.commercialType, s.status) {
 				out = append(out, s)
 			}
 		}
@@ -247,7 +249,8 @@ func (m rootModel) filteredFIPs() []fipItem {
 	if m.fipFilter != "" {
 		out = nil
 		for _, f := range m.fips {
-			if fuzzyMatchAny(m.fipFilter, f.address, f.state, f.zone, f.serverName) {
+			if substringMatch(f.address, m.fipFilter) ||
+				fuzzyMatchAny(m.fipFilter, f.state, f.zone, f.serverName) {
 				out = append(out, f)
 			}
 		}
@@ -294,7 +297,8 @@ func (m rootModel) filteredSecretVersions() []secretVersion {
 	var out []secretVersion
 	for _, v := range m.secBrowserVersions {
 		revStr := fmt.Sprintf("%d", v.revision)
-		if fuzzyMatchAny(m.secBrowserFilter, revStr, v.description, v.status) {
+		if substringMatch(revStr, m.secBrowserFilter) ||
+			fuzzyMatchAny(m.secBrowserFilter, v.description, v.status) {
 			out = append(out, v)
 		}
 	}
@@ -311,7 +315,8 @@ func (m rootModel) filteredIAMUsers() []iamUser {
 	}
 	var out []iamUser
 	for _, u := range m.iamUsers {
-		if fuzzyMatchAny(m.iamFilter, u.email, u.userType, u.status) {
+		if substringMatch(u.email, m.iamFilter) ||
+			fuzzyMatchAny(m.iamFilter, u.userType, u.status) {
 			out = append(out, u)
 		}
 	}
@@ -350,7 +355,8 @@ func (m rootModel) filteredIAMPolicies() []iamPolicy {
 	}
 	var out []iamPolicy
 	for _, p := range m.iamPolicies {
-		if fuzzyMatchAny(m.iamFilter, p.name, p.principalKind, m.iamResolveName(p.principalID)) {
+		if fuzzyMatchAny(m.iamFilter, p.name, p.principalKind) ||
+			m.iamNameMatch(p.principalID, m.iamFilter) {
 			out = append(out, p)
 		}
 	}
@@ -363,7 +369,9 @@ func (m rootModel) filteredIAMAPIKeys() []iamAPIKey {
 	}
 	var out []iamAPIKey
 	for _, k := range m.iamAPIKeys {
-		if fuzzyMatchAny(m.iamFilter, k.accessKey, k.description, k.bearerKind, m.iamResolveName(k.bearerID)) {
+		if substringMatch(k.accessKey, m.iamFilter) ||
+			fuzzyMatchAny(m.iamFilter, k.description, k.bearerKind) ||
+			m.iamNameMatch(k.bearerID, m.iamFilter) {
 			out = append(out, k)
 		}
 	}
@@ -376,11 +384,23 @@ func (m rootModel) filteredIAMLogs() []iamLog {
 	}
 	var out []iamLog
 	for _, l := range m.iamLogs {
-		if fuzzyMatchAny(m.iamFilter, l.action, l.resourceType, l.resourceID, m.iamResolveName(l.bearerID)) {
+		if substringMatch(l.resourceID, m.iamFilter) ||
+			fuzzyMatchAny(m.iamFilter, l.action, l.resourceType) ||
+			m.iamNameMatch(l.bearerID, m.iamFilter) {
 			out = append(out, l)
 		}
 	}
 	return out
+}
+
+// iamNameMatch fuzzy-matches resolved display names, but keeps raw IDs on
+// exact substring matching when no display name is known.
+func (m rootModel) iamNameMatch(id, query string) bool {
+	name := m.iamResolveName(id)
+	if name == id {
+		return substringMatch(id, query)
+	}
+	return fuzzyMatch(name, query)
 }
 
 // ─────────────────────────────────────────────
