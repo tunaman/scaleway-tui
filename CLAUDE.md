@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 # Build
-make build          # go mod tidy + go build -o bin/scw-tui main.go
+make build          # go mod tidy + go build -o bin/scw-tui .
 make clean          # remove bin/
 
 # Test + lint (matches CI)
@@ -18,7 +18,7 @@ make install-tools  # go install gosec (required by make lint)
 ./bin/scw-tui
 ```
 
-There are render/behavior tests in `view_instance_test.go`, `view_volumes_test.go`, `s3_download_test.go`, and `clipboard_test.go` (`go test .`).
+Tests are table-driven where practical and cover rendering, filtering, sorting, API error handling, and key handling. Notable suites include `fuzzy_filter_test.go`, `filter_key_test.go`, `view_home_test.go`, `k8s_scale_test.go`, `list_sort_test.go`, and the existing render tests (`go test .`).
 
 ## Architecture
 
@@ -30,10 +30,11 @@ The codebase is a single Go package (`package main`) split across these files:
 | `types.go` | All data structs and tea message types |
 | `config.go` | `tuiConfig` (incl. `cockpit_tokens`), `loadTUIConfig`, `saveTUIConfig`, `updateTUIConfig` (load-modify-save — use it so other fields aren't wiped), `buildClients` |
 | `keys.go` | Central key dispatcher: `handleKey` (input overlay + per-service filter/overlay intercepts + key routing), `handleEsc`/`handleUp`/`handleDown`/`handleEnter` state dispatchers, `copyToClipboard` (OSC 52 copy via `tea.SetClipboard` + top-bar note) |
-| `keys_*.go` | Per-service key handlers (`keys_picker.go` incl. `activateProfile`, `keys_dashboard.go` incl. nav + dashboard-content dispatch, `keys_s3.go`, `keys_k8s.go`, `keys_instance.go`, `keys_volumes.go`, `keys_fips.go`, `keys_billing.go`, `keys_registry.go`, `keys_secrets.go`, `keys_iam.go`, `keys_help.go` incl. the help-overlay toggle) |
-| `filter.go` | `filteredBuckets/RegistryImages/RegistryTags/RegistryNamespaces/Secrets/SecretVersions/Servers/Volumes/Snapshots/FIPs/IAM*`, `maybeCalculateSize`. Instances/Volumes/Snapshots/FIPs lists also sort per `m.instSort` / `m.volSort` / `m.volSnapSort` / `m.fipSort` (`T` cycles; `sortCopy` + `cmpStr`/`cmpUintDesc` return a sorted copy — sizes largest first, empty strings last; the volume SERVER column sorts via `volumeServerName` so block volumes sort as displayed; name sorts use `volumeDisplayName`) |
-| `util.go` | `panelBox`, `padRight`, `renderVScrollBar`, `formatBytes`, `formatEuroShort`, `parentPrefix`, `expandHome`, `safeRelPath`, `prevMonth`, `nextMonth`, `moneyToFloat`, `min`, `max` |
+| `keys_*.go` | Per-service key handlers (`keys_picker.go` incl. `activateProfile`, `keys_dashboard.go` incl. nav + dashboard-content dispatch, `keys_s3.go`, `keys_k8s.go`, `keys_instance.go`, `keys_volumes.go`, `keys_fips.go`, `keys_billing.go`, `keys_registry.go`, `keys_secrets.go`, `keys_iam.go`, `keys_region.go`, `keys_help.go` incl. the help-overlay toggle) |
+| `filter.go` | `filteredBuckets/RegistryImages/RegistryTags/RegistryNamespaces/Secrets/SecretVersions/Servers/Volumes/Snapshots/FIPs/IAM*`, `maybeCalculateSize`. Inline `/` filters use case-insensitive fuzzy subsequence matching for names/descriptions via `fuzzyMatch`/`fuzzyMatchAny` in `util.go`; IPs, revisions, API keys, resource IDs, and unresolved IAM IDs retain exact substring matching. Multi-field filters match any field independently. Instances/Volumes/Snapshots/FIPs lists also sort per `m.instSort` / `m.volSort` / `m.volSnapSort` / `m.fipSort` (`T` cycles; `sortCopy` + `cmpStr`/`cmpUintDesc` return a sorted copy — sizes largest first, empty strings last; the volume SERVER column sorts via `volumeServerName` so block volumes sort as displayed; name sorts use `volumeDisplayName`) |
+| `util.go` | `panelBox`, `padRight`, `renderVScrollBar`, `formatBytes`, `formatEuroShort`, `parentPrefix`, `expandHome`, `safeRelPath`, `prevMonth`, `nextMonth`, `moneyToFloat`, `min`, `max`, `fuzzyMatch`/`fuzzyMatchAny`, `highlightMatch`, `stripANSI`, `truncateToWidth`, `tildePath` |
 | `cmd_cockpit.go` | Approximate bucket sizes from Cockpit: `fetchCockpitBucketSizes` (Scaleway metrics data source via `ListDataSources`, auto-created `read_only_metrics` token stored in config.json per project/region, recreated once on 401/403), `queryBucketUsage`/`queryCockpitVector` (Prometheus HTTP API, `X-Token` header), `applyCockpitSizes` (`cockpitSizesMsg` handler; keeps `m.cockpitURL`/`m.cockpitToken` for later queries), `cockpitGrowthQuery` (30-day size change per bucket, `offset 30d`; best-effort), 30-day trend: `fetchBucketTrend` (`query_range`, `trendPoints` samples), `maybeFetchTrend`, `applyBucketTrend` (cached in `m.bucketTrends`, failures too; cleared on F5/region switch), `trendDelta`, `sparkline`, `formatBytesDelta`, `formatBytesShort` (1-decimal, up to TB) + `formatSize`/`formatGrowth` (list column cells) |
+| `cmd_home.go` | `fetchHomeBilling` + `monthTotal` — current/previous-month totals for the Home billing card; failures arrive as `homeBillingMsg{ok:false}` rather than `errMsg` |
 | `cmd_s3.go` | `fetchData`, `fetchFIPsForLoad`, `calculateSize`, `fetchBucketContents`, `createBucket/Folder`, `uploadFile`, `downloadFiles` (multi-file, `.part` temp + rename), `deleteEntries`, `progressReader` |
 | `cmd_instance.go` | `listServersAllZones` (all zones × all states of the region), `serverFromSDK` (collects `ipamIPIDs` from `PrivateNics`), `fetchServers`, `powerServer`, `pollServersAfterDelay`, `regionZones`, `fetchServerPrivateIP` + `selectedServerPrivateIPCmd` (lazy IPAM private-IP resolution) |
 | `cmd_volumes.go` | `listVolumesAllZones` + `listZoneVolumes` (all zones × **both** the Instance API (local `l_ssd`/scratch) and the Block API (`sbs_*`), project-filtered, merged; a zone fails only when all four sub-fetches fail), `volumeFromSDK`/`snapshotFromSDK` + `blockVolumeFromSDK`/`blockSnapshotFromSDK` (block rows carry the attached server as a `References` ID only), `isBlockVolume`, `hasTransientVolume` (poll trigger; block + legacy states + ref attaching/detaching), `fetchVolumes` (partial failures ride along in `volumesMsg.err`), `pollVolumesAfterDelay`, `deleteSnapshot`/`deleteVolume` (Block API for `sbs_*`, Instance API for legacy), `attachVolume`/`detachVolume` (Instance API only — the Block API has no attach/detach) |
@@ -46,6 +47,8 @@ The codebase is a single Go package (`package main`) split across these files:
 | `view_k8s.go` | `drawK8sBrowser`, `renderK8sPoolPane` (incl. STOCK column), `renderK8sNodePane`, `renderK8sRebootConfirm/ReplaceConfirm` (warn when the pool's node type is scarce or out of stock) |
 | `view_picker.go` | `drawProfilePicker` |
 | `view_dashboard.go` | `drawDashboard`, `renderTopBar/StatusBar/Nav/Content`, `renderServers/ServerDetail` (Instances, incl. power-action confirm dialog), `renderBuckets/Clusters/Registry/Secrets/BillingPreview` |
+| `view_home.go` | `renderHome`, `homeCardTargets`/`homeCards`, `homeCardMove`/`homeEnterKey`, `renderHomeAttention`; the nine-card overview and its per-service `*Loaded` flags |
+| `view_region.go` | `renderRegionPicker` — SDK-known region list, active-region checkmark, cursor and hints |
 | `view_volumes.go` | `renderVolumes` (volumes/snapshots tabs + detail), `renderVolumeTabStrip`, `volumeDisplayName`, `renderVolumeDetail`/`renderSnapshotDetail`, `volumeStateColor`, `renderVolumeConfirm` (delete/attach/detach), `renderVolumeAttachOverlay` + `attachServersInZone` (server picker for the volume's zone) |
 | `view_fips.go` | `renderFIPs` (list + IP INFO detail), `fipStateColor` (attached green / detached blue / pending yellow / error red), `renderFIPDetail`, `renderFIPConfirm` (detach/attach/delete), `renderFIPAttachOverlay` + `fipAttachServersInZone` (server picker for the IP's zone) |
 | `view_input.go` | `renderInputOverlay` — shared input dialog for all input modes |
@@ -69,6 +72,8 @@ The entire UI state lives in the `rootModel` struct. Navigation is driven by two
 - `state` constants (`stateProfilePicker`, `stateDashboard`, `stateObjectBrowser`, `stateK8sBrowser`, `stateRegistryBrowser`, `stateSecretsBrowser`, `stateBilling`, `stateIAMBrowser`) — which screen is shown
 - `service` constants (`serviceHome`, `serviceInstance`, `serviceObjectStorage`, `serviceK8s`, `serviceBilling`, `serviceRegistry`, `serviceSecrets`, `serviceIAM`, `serviceVolumes`, `serviceFIPs`) — which service the dashboard cursor is on
 
+The Home overview (`serviceHome`) is the dashboard landing pane. `homeCardTargets` defines nine cards — Instances, Object Storage, Volumes, Snapshots, Kubernetes, Billing, Registry, Secrets, and IPs & FIPs — and `homeCards()` builds them in the same order. Each card has its own `*Loaded` flag, so it fills in as soon as that service’s fetch lands instead of waiting for the whole dashboard. Billing uses the separate `homeBillingMsg` fetch; its failure is carried by `ok=false` and does not block the other cards. `Enter` jumps to the focused card’s service, with the Snapshots card selecting the Snapshots tab. `renderHomeAttention` lists stopped/errored/locked servers, errored volumes, and clusters that are not ready.
+
 The IAM browser (`stateIAMBrowser`) is read-only and organization-scoped. It has six sub-tabs selected by `m.iamTab` (`iamTabUsers` … `iamTabLogs`); `←/→` and `Tab/Shift+Tab` switch tabs, `/` filters the active tab. All six lists are fetched once (cached via `m.iamLoaded`) and everything after is client-side. Principals/bearers/actors are resolved to display names via the `m.iamNames` ID→name map built in the `iamDataMsg` handler.
 
 The Instances service (`serviceInstance`) is a dashboard-level view only — no dedicated `state` constant. It renders a server list + SERVER INFO detail pane (`renderServers`) with power actions (`O`/`S`/`R`) that set `m.instConfirmAction` and show a confirm dialog; after a successful action the list refetches and polls every 3s while any server is `starting`/`stopping` (`serverPollTickMsg`). `T` cycles the list sort (name → type → state → AZ; `instanceSortKey`, blocked while a power-action confirm is open).
@@ -79,14 +84,17 @@ The IPs & FIPs service (`serviceFIPs`) is also dashboard-level only. It renders 
 
 The K8s browser (`stateK8sBrowser`) shows a pools pane + nodes pane (`Tab` toggles). Pool mutations: `S` (pools pane) opens the scale input (`inputModeK8sScale`) prefilled with the current size — or the current `min-max` range when the pool has autoscaling enabled, since the autoscaler owns `Size` then (`parsePoolRange` validates `min<=max`); `H` toggles autohealing directly (a config toggle, no confirm dialog) — both go through `UpdatePool` and land in `k8sPoolUpdatedMsg` (top-bar note + pool-list refetch). Scaling shrinks the pool by draining/deleting nodes; the pool list polls every 3s (`k8sPoolPollTickMsg`) while any pool is `scaling`/`upgrading`/`deleting`. There is no per-pool maintenance mode or node-type change in the K8s API (`UpdatePool` cannot change `NodeType`; that would require recreating the pool).
 
-**Private IPs (IPAM):** modern routed-IP servers carry no private address on the NIC — only `ipam_ip_ids` (collected into `instanceServer.ipamIPIDs` by `serverFromSDK`). The address is resolved lazily via the IPAM API: `selectedServerPrivateIPCmd()` fires `fetchServerPrivateIP` for the currently selected server (first IPv4 of its NIC IPs) when it isn't already cached in `m.privateIPs` or in flight (`m.privateIPLoadingID`). It is triggered on initial load (`dataMsg`/`serversMsg`) and on every cursor move in the Instances list. The detail pane shows the resolved address, a faint "Resolving…" while in flight, or "—" otherwise. Best-effort: a lookup failure just leaves "—".
+**Private IPs (IPAM):** modern routed-IP servers carry no private address on the NIC — only `ipam_ip_ids` (collected into `instanceServer.ipamIPIDs` by `serverFromSDK`). The address is resolved lazily via the IPAM API: `selectedServerPrivateIPCmd()` fires `fetchServerPrivateIP` for the currently selected server (first IPv4 of its NIC IPs) when it isn't already cached in `m.privateIPs` or in flight (`m.privateIPLoadingID`). It is triggered on initial dashboard load, after a server refetch (`serversMsg`), and on every cursor move in the Instances list. The detail pane shows the resolved address, a faint "Resolving…" while in flight, or "—" otherwise. Best-effort: a lookup failure just leaves "—".
 
 `View()` dispatches to a `draw*()` function based on the current `state`. `handleKey()` is the central keyboard dispatcher; it delegates to `handleUp()`, `handleDown()`, `handleEnter()`, `handleEsc()` which each contain state-specific logic.
 
 ### Async I/O Pattern
 All blocking work (API calls, file uploads) uses `tea.Cmd` closures that return custom message types:
-- `dataMsg` — initial data load
-- `cockpitSizesMsg` — Cockpit usage for every bucket (`object_storage_bucket_usage_bytes_total` / `object_storage_bucket_objects_total`, refreshed ~hourly). Fired from the `dataMsg` handler; while `m.cockpitState == cockpitPending`, `maybeCalculateSize` holds back the exact count. Buckets with a Cockpit value are marked `sizeApprox` and skip the exact count; on any Cockpit failure (or a bucket missing from the metrics) the exact recursive count (`sizeMsg`) runs as before. `S` on the Object Storage dashboard forces an exact count (`bucketExactSizeKey`). The same message carries each bucket's 30-day growth (`bucket.growth30d`/`hasGrowth`), shown with the bucket size as the SIZE and GROWTH 30D columns in `renderBuckets` (hidden without Cockpit or on narrow terminals); `O` cycles `m.bucketSort` (`bucketSortKey`: none → `bucketSortSize` → `bucketSortGrowth`), which makes `filteredBuckets` return a sorted copy (largest first, unknown last; the active column's header gets ▼)
+- `clientsReadyMsg` — profile selected and clients built; starts the dashboard load and the parallel Home billing fetch
+- `projectsMsg`, `clustersMsg`, `loadServersMsg`, `loadVolumesMsg`, `loadFIPsMsg`, `bucketsMsg`, `registryMsg`, `secretsMsg` — per-service dashboard load results. Each handler decrements `pendingLoads`; the last one runs `finishDashboardLoad()`
+- `homeBillingMsg` — Home’s current/previous-month totals; `ok=false` reports failure without an `errMsg`
+- `billingOverviewMsg` / `billingExportDoneMsg` — Billing overview data and CSV export completion
+- `cockpitSizesMsg` — Cockpit usage for every bucket (`object_storage_bucket_usage_bytes_total` / `object_storage_bucket_objects_total`, refreshed ~hourly). Fired from `finishDashboardLoad()`; while `m.cockpitState == cockpitPending`, `maybeCalculateSize` holds back the exact count. Buckets with a Cockpit value are marked `sizeApprox` and skip the exact count; on any Cockpit failure (or a bucket missing from the metrics) the exact recursive count (`sizeMsg`) runs as before. `S` on the Object Storage dashboard forces an exact count (`bucketExactSizeKey`). The same message carries each bucket's 30-day growth (`bucket.growth30d`/`hasGrowth`), shown with the bucket size as the SIZE and GROWTH 30D columns in `renderBuckets` (hidden without Cockpit or on narrow terminals); `O` cycles `m.bucketSort` (`bucketSortKey`: none → `bucketSortSize` → `bucketSortGrowth`), which makes `filteredBuckets` return a sorted copy (largest first, unknown last; the active column's header gets ▼)
 - `bucketTrendMsg` — one bucket's 30-day size history from Cockpit; `maybeCalculateSize` (run on every bucket selection) also fires `maybeFetchTrend`. Rendered by `renderBucketTrend` (sparkline + 7d/30d change) in the bucket info pane, only when Cockpit is in use
 - `bucketContentsMsg` — S3 directory listing
 - `uploadProgressMsg` — streamed upload progress
@@ -150,7 +158,7 @@ Vim-style throughout: `j`/`k` to move, `/` to filter, `Enter` to select, `Esc` t
 ## Key Constraints
 
 1. Use `rootModel` for all state — no new state managers
-3. Async I/O via `tea.Cmd` returning typed messages
-4. Use `teaProgram.Send()` only for background goroutines (upload progress); prefer `tea.Cmd` otherwise
-5. S3 ops via minio-go; Scaleway resources via scaleway-sdk-go
-6. Wrap all async errors in `errMsg`
+2. Async I/O via `tea.Cmd` returning typed messages
+3. Use `teaProgram.Send()` only for background goroutines (upload progress); prefer `tea.Cmd` otherwise
+4. S3 ops via minio-go; Scaleway resources via scaleway-sdk-go
+5. Wrap all async errors in `errMsg`

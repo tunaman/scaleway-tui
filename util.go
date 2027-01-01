@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
 
 	"charm.land/lipgloss/v2"
 	"github.com/scaleway/scaleway-sdk-go/scw"
@@ -81,21 +82,116 @@ func renderVScrollBar(total, offset, visible int) []string {
 	return out
 }
 
-// highlightMatch wraps the first case-insensitive occurrence of needle in s
-// with a yellow colour for display in filter lists.
+// fuzzyMatch reports whether query is a case-insensitive subsequence of text.
+// It is intentionally rune-based so non-ASCII names filter correctly. An empty
+// query matches everything.
+func fuzzyMatch(text, query string) bool {
+	if query == "" {
+		return true
+	}
+	queryRunes := []rune(strings.ToLower(query))
+	match := 0
+	for _, r := range strings.ToLower(text) {
+		if r == queryRunes[match] {
+			match++
+			if match == len(queryRunes) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// fuzzyMatchAny applies fuzzyMatch to each field, preserving the existing
+// per-field matching semantics of the list filters.
+func fuzzyMatchAny(query string, fields ...string) bool {
+	if query == "" {
+		return true
+	}
+	for _, field := range fields {
+		if fuzzyMatch(field, query) {
+			return true
+		}
+	}
+	return false
+}
+
+// substringMatch reports whether query occurs contiguously in text,
+// case-insensitively. Empty queries match everything.
+func substringMatch(text, query string) bool {
+	return query == "" || strings.Contains(strings.ToLower(text), strings.ToLower(query))
+}
+
+// highlightMatch wraps the first case-insensitive substring match in s with a
+// yellow colour. If there is no substring match but the query is a fuzzy
+// subsequence, it highlights the individual matched runes instead.
 func highlightMatch(s, needle string) string {
-	lower := strings.ToLower(s)
-	lowerN := strings.ToLower(needle)
-	idx := strings.Index(lower, lowerN)
-	if idx < 0 {
+	if needle == "" {
 		return s
 	}
-	before := s[:idx]
-	match := s[idx : idx+len(needle)]
-	after := s[idx+len(needle):]
-	return before +
-		lipgloss.NewStyle().Foreground(colYellow).Bold(true).Render(match) +
-		after
+	textRunes := []rune(s)
+	lowerText := make([]rune, len(textRunes))
+	for i, r := range textRunes {
+		lowerText[i] = unicode.ToLower(r)
+	}
+	lowerNeedle := make([]rune, 0, len(needle))
+	for _, r := range needle {
+		lowerNeedle = append(lowerNeedle, unicode.ToLower(r))
+	}
+	if len(lowerText) < len(lowerNeedle) {
+		return s
+	}
+	matched := make([]bool, len(textRunes))
+
+	// Prefer the existing contiguous-substring highlight.
+	for i := 0; i+len(lowerNeedle) <= len(lowerText); i++ {
+		equal := true
+		for j := range lowerNeedle {
+			if lowerText[i+j] != lowerNeedle[j] {
+				equal = false
+				break
+			}
+		}
+		if equal {
+			for j := range lowerNeedle {
+				matched[i+j] = true
+			}
+			return renderHighlightedRunes(textRunes, matched)
+		}
+	}
+
+	// Otherwise highlight the runes selected by the fuzzy subsequence match.
+	next := 0
+	for i, r := range lowerText {
+		if r == lowerNeedle[next] {
+			matched[i] = true
+			next++
+			if next == len(lowerNeedle) {
+				break
+			}
+		}
+	}
+	if next < len(lowerNeedle) {
+		return s
+	}
+	return renderHighlightedRunes(textRunes, matched)
+}
+
+func renderHighlightedRunes(text []rune, matched []bool) string {
+	style := lipgloss.NewStyle().Foreground(colYellow).Bold(true)
+	var b strings.Builder
+	for i := 0; i < len(text); i++ {
+		if !matched[i] {
+			b.WriteRune(text[i])
+			continue
+		}
+		start := i
+		for i+1 < len(text) && matched[i+1] {
+			i++
+		}
+		b.WriteString(style.Render(string(text[start : i+1])))
+	}
+	return b.String()
 }
 
 // stripANSI removes ANSI SGR escape sequences (e.g. color codes) from s,
