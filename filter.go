@@ -16,10 +16,9 @@ func (m rootModel) filteredRegistryNamespaces() []registryNamespace {
 	if m.registryFilter == "" {
 		return m.registryNamespaces
 	}
-	needle := strings.ToLower(m.registryFilter)
 	var out []registryNamespace
 	for _, ns := range m.registryNamespaces {
-		if strings.Contains(strings.ToLower(ns.name), needle) {
+		if fuzzyMatch(ns.name, m.registryFilter) {
 			out = append(out, ns)
 		}
 	}
@@ -30,10 +29,9 @@ func (m rootModel) filteredRegistryImages() []registryImage {
 	if m.regBrowserFilter == "" {
 		return m.regBrowserImages
 	}
-	needle := strings.ToLower(m.regBrowserFilter)
 	var out []registryImage
 	for _, img := range m.regBrowserImages {
-		if strings.Contains(strings.ToLower(img.name), needle) {
+		if fuzzyMatch(img.name, m.regBrowserFilter) {
 			out = append(out, img)
 		}
 	}
@@ -45,27 +43,25 @@ func (m rootModel) filteredRegistryTags(img registryImage) []registryTag {
 	if m.regTagFilter == "" {
 		return img.tags
 	}
-	needle := strings.ToLower(m.regTagFilter)
 	var out []registryTag
 	for _, t := range img.tags {
-		if strings.Contains(strings.ToLower(t.name), needle) {
+		if fuzzyMatch(t.name, m.regTagFilter) {
 			out = append(out, t)
 		}
 	}
 	return out
 }
 
-// filteredBuckets returns the buckets whose names contain the filter string
+// filteredBuckets returns the buckets whose names fuzzy-match the filter
 // (case-insensitive), ordered per m.bucketSort: by size or by 30-day growth,
 // largest first and unknown last. Unsorted and unfiltered, m.buckets itself
 // is returned without allocating; a sorted result is always a copy.
 func (m rootModel) filteredBuckets() []bucket {
 	out := m.buckets
 	if m.bucketFilter != "" {
-		needle := strings.ToLower(m.bucketFilter)
 		out = nil
 		for _, b := range m.buckets {
-			if strings.Contains(strings.ToLower(b.name), needle) {
+			if fuzzyMatch(b.name, m.bucketFilter) {
 				out = append(out, b)
 			}
 		}
@@ -137,15 +133,9 @@ func cmpUintDesc(a, b uint64) int {
 func (m rootModel) filteredServers() []instanceServer {
 	out := m.servers
 	if m.instFilter != "" {
-		needle := strings.ToLower(m.instFilter)
 		out = nil
 		for _, s := range m.servers {
-			if strings.Contains(strings.ToLower(s.name), needle) ||
-				strings.Contains(strings.ToLower(s.publicIP), needle) ||
-				strings.Contains(strings.ToLower(s.privateIP), needle) ||
-				strings.Contains(strings.ToLower(s.zone), needle) ||
-				strings.Contains(strings.ToLower(s.commercialType), needle) ||
-				strings.Contains(strings.ToLower(s.status), needle) {
+			if fuzzyMatchAny(m.instFilter, s.name, s.publicIP, s.privateIP, s.zone, s.commercialType, s.status) {
 				out = append(out, s)
 			}
 		}
@@ -176,14 +166,9 @@ func (m rootModel) selectedServer() *instanceServer {
 func (m rootModel) filteredVolumes() []volumeItem {
 	out := m.volumes
 	if m.volFilter != "" {
-		needle := strings.ToLower(m.volFilter)
 		out = nil
 		for _, v := range m.volumes {
-			if strings.Contains(strings.ToLower(v.name), needle) ||
-				strings.Contains(strings.ToLower(v.volType), needle) ||
-				strings.Contains(strings.ToLower(v.state), needle) ||
-				strings.Contains(strings.ToLower(v.zone), needle) ||
-				strings.Contains(strings.ToLower(v.serverName), needle) {
+			if fuzzyMatchAny(m.volFilter, v.name, v.volType, v.state, v.zone, v.serverName) {
 				out = append(out, v)
 			}
 		}
@@ -213,14 +198,9 @@ func (m rootModel) filteredVolumes() []volumeItem {
 func (m rootModel) filteredSnapshots() []snapshotItem {
 	out := m.snapshots
 	if m.volFilter != "" {
-		needle := strings.ToLower(m.volFilter)
 		out = nil
 		for _, s := range m.snapshots {
-			if strings.Contains(strings.ToLower(s.name), needle) ||
-				strings.Contains(strings.ToLower(s.volType), needle) ||
-				strings.Contains(strings.ToLower(s.state), needle) ||
-				strings.Contains(strings.ToLower(s.zone), needle) ||
-				strings.Contains(strings.ToLower(s.baseVolume), needle) {
+			if fuzzyMatchAny(m.volFilter, s.name, s.volType, s.state, s.zone, s.baseVolume) {
 				out = append(out, s)
 			}
 		}
@@ -265,13 +245,9 @@ func (m rootModel) selectedSnapshot() *snapshotItem {
 func (m rootModel) filteredFIPs() []fipItem {
 	out := m.fips
 	if m.fipFilter != "" {
-		needle := strings.ToLower(m.fipFilter)
 		out = nil
 		for _, f := range m.fips {
-			if strings.Contains(strings.ToLower(f.address), needle) ||
-				strings.Contains(strings.ToLower(f.state), needle) ||
-				strings.Contains(strings.ToLower(f.zone), needle) ||
-				strings.Contains(strings.ToLower(f.serverName), needle) {
+			if fuzzyMatchAny(m.fipFilter, f.address, f.state, f.zone, f.serverName) {
 				out = append(out, f)
 			}
 		}
@@ -302,10 +278,9 @@ func (m rootModel) filteredSecrets() []secretItem {
 	if m.secretFilter == "" {
 		return m.secrets
 	}
-	needle := strings.ToLower(m.secretFilter)
 	var out []secretItem
 	for _, s := range m.secrets {
-		if strings.Contains(strings.ToLower(s.name), needle) {
+		if fuzzyMatch(s.name, m.secretFilter) {
 			out = append(out, s)
 		}
 	}
@@ -316,13 +291,10 @@ func (m rootModel) filteredSecretVersions() []secretVersion {
 	if m.secBrowserFilter == "" {
 		return m.secBrowserVersions
 	}
-	needle := strings.ToLower(m.secBrowserFilter)
 	var out []secretVersion
 	for _, v := range m.secBrowserVersions {
 		revStr := fmt.Sprintf("%d", v.revision)
-		if strings.Contains(revStr, needle) ||
-			strings.Contains(strings.ToLower(v.description), needle) ||
-			strings.Contains(strings.ToLower(v.status), needle) {
+		if fuzzyMatchAny(m.secBrowserFilter, revStr, v.description, v.status) {
 			out = append(out, v)
 		}
 	}
@@ -337,12 +309,9 @@ func (m rootModel) filteredIAMUsers() []iamUser {
 	if m.iamFilter == "" {
 		return m.iamUsers
 	}
-	needle := strings.ToLower(m.iamFilter)
 	var out []iamUser
 	for _, u := range m.iamUsers {
-		if strings.Contains(strings.ToLower(u.email), needle) ||
-			strings.Contains(strings.ToLower(u.userType), needle) ||
-			strings.Contains(strings.ToLower(u.status), needle) {
+		if fuzzyMatchAny(m.iamFilter, u.email, u.userType, u.status) {
 			out = append(out, u)
 		}
 	}
@@ -353,11 +322,9 @@ func (m rootModel) filteredIAMApplications() []iamApplication {
 	if m.iamFilter == "" {
 		return m.iamApplications
 	}
-	needle := strings.ToLower(m.iamFilter)
 	var out []iamApplication
 	for _, a := range m.iamApplications {
-		if strings.Contains(strings.ToLower(a.name), needle) ||
-			strings.Contains(strings.ToLower(a.description), needle) {
+		if fuzzyMatchAny(m.iamFilter, a.name, a.description) {
 			out = append(out, a)
 		}
 	}
@@ -368,11 +335,9 @@ func (m rootModel) filteredIAMGroups() []iamGroup {
 	if m.iamFilter == "" {
 		return m.iamGroups
 	}
-	needle := strings.ToLower(m.iamFilter)
 	var out []iamGroup
 	for _, g := range m.iamGroups {
-		if strings.Contains(strings.ToLower(g.name), needle) ||
-			strings.Contains(strings.ToLower(g.description), needle) {
+		if fuzzyMatchAny(m.iamFilter, g.name, g.description) {
 			out = append(out, g)
 		}
 	}
@@ -383,12 +348,9 @@ func (m rootModel) filteredIAMPolicies() []iamPolicy {
 	if m.iamFilter == "" {
 		return m.iamPolicies
 	}
-	needle := strings.ToLower(m.iamFilter)
 	var out []iamPolicy
 	for _, p := range m.iamPolicies {
-		if strings.Contains(strings.ToLower(p.name), needle) ||
-			strings.Contains(strings.ToLower(p.principalKind), needle) ||
-			strings.Contains(strings.ToLower(m.iamResolveName(p.principalID)), needle) {
+		if fuzzyMatchAny(m.iamFilter, p.name, p.principalKind, m.iamResolveName(p.principalID)) {
 			out = append(out, p)
 		}
 	}
@@ -399,13 +361,9 @@ func (m rootModel) filteredIAMAPIKeys() []iamAPIKey {
 	if m.iamFilter == "" {
 		return m.iamAPIKeys
 	}
-	needle := strings.ToLower(m.iamFilter)
 	var out []iamAPIKey
 	for _, k := range m.iamAPIKeys {
-		if strings.Contains(strings.ToLower(k.accessKey), needle) ||
-			strings.Contains(strings.ToLower(k.description), needle) ||
-			strings.Contains(strings.ToLower(k.bearerKind), needle) ||
-			strings.Contains(strings.ToLower(m.iamResolveName(k.bearerID)), needle) {
+		if fuzzyMatchAny(m.iamFilter, k.accessKey, k.description, k.bearerKind, m.iamResolveName(k.bearerID)) {
 			out = append(out, k)
 		}
 	}
@@ -416,13 +374,9 @@ func (m rootModel) filteredIAMLogs() []iamLog {
 	if m.iamFilter == "" {
 		return m.iamLogs
 	}
-	needle := strings.ToLower(m.iamFilter)
 	var out []iamLog
 	for _, l := range m.iamLogs {
-		if strings.Contains(strings.ToLower(l.action), needle) ||
-			strings.Contains(strings.ToLower(l.resourceType), needle) ||
-			strings.Contains(strings.ToLower(l.resourceID), needle) ||
-			strings.Contains(strings.ToLower(m.iamResolveName(l.bearerID)), needle) {
+		if fuzzyMatchAny(m.iamFilter, l.action, l.resourceType, l.resourceID, m.iamResolveName(l.bearerID)) {
 			out = append(out, l)
 		}
 	}

@@ -81,6 +81,40 @@ func renderVScrollBar(total, offset, visible int) []string {
 	return out
 }
 
+// fuzzyMatch reports whether query is a case-insensitive subsequence of text.
+// It is intentionally rune-based so non-ASCII names filter correctly. An empty
+// query matches everything.
+func fuzzyMatch(text, query string) bool {
+	if query == "" {
+		return true
+	}
+	queryRunes := []rune(strings.ToLower(query))
+	match := 0
+	for _, r := range strings.ToLower(text) {
+		if r == queryRunes[match] {
+			match++
+			if match == len(queryRunes) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// fuzzyMatchAny applies fuzzyMatch to each field, preserving the existing
+// per-field matching semantics of the list filters.
+func fuzzyMatchAny(query string, fields ...string) bool {
+	if query == "" {
+		return true
+	}
+	for _, field := range fields {
+		if fuzzyMatch(field, query) {
+			return true
+		}
+	}
+	return false
+}
+
 // highlightMatch wraps the first case-insensitive occurrence of needle in s
 // with a yellow colour for display in filter lists.
 func highlightMatch(s, needle string) string {
